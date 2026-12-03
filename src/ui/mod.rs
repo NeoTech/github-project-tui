@@ -124,7 +124,11 @@ fn draw_header(f: &mut Frame, app: &App, area: Rect, frame: usize) {
         Span::styled(" ", bar),
         mode(1),
         Span::styled(
-            format!(" {} ", clean(&app.gh.repo)),
+            if app.detached() {
+                " no repository (R) ".to_string()
+            } else {
+                format!(" {} ", clean(&app.gh.repo))
+            },
             bar.add_modifier(Modifier::BOLD),
         ),
         Span::styled(format!(" branch: {} ", clean(&app.files_ref)), bar),

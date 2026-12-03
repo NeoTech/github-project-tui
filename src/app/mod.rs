@@ -5,6 +5,7 @@ pub mod files;
 pub mod input;
 mod preferences;
 mod statistics;
+mod switcher;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
@@ -308,6 +309,9 @@ impl App {
     }
 
     pub fn load(&mut self, section: Section) {
+        if self.detached() {
+            return;
+        }
         let pane = &mut self.panes[section.index()];
         pane.loading = true;
         pane.error = None;

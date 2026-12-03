@@ -5,6 +5,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     strategy:
@@ -26,3 +29,33 @@ jobs:
           path: |
             target/release/issues-board
             target/release/issues-board.exe
+
+  # Runs the install scripts against the latest published release.
+  installers:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUES_BOARD_REPO: ${{ github.repository }}
+      ISSUES_BOARD_INSTALL_DIR: ${{ github.workspace }}/installed
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that a release exists
+        id: release
+        shell: bash
+        run: |
+          if gh release view --repo "$ISSUES_BOARD_REPO" >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install (Linux and macOS)
+        if: steps.release.outputs.found && runner.os != 'Windows'
+        run: sh install.sh && "$ISSUES_BOARD_INSTALL_DIR/issues-board" --version
+      - name: Install (Windows)
+        if: steps.release.outputs.found && runner.os == 'Windows'
+        shell: powershell
+        run: |
+          ./install.ps1
+          & "$env:ISSUES_BOARD_INSTALL_DIR\issues-board.exe" --version

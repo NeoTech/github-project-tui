@@ -99,7 +99,7 @@ jobs:
         run: |
           name="$BIN-$VERSION-$TARGET"
           mkdir -p "dist/$name"
-          cp "target/$TARGET/release/$BIN" README.md "dist/$name/"
+          cp "target/$TARGET/release/$BIN" README.md LICENSE "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
       - uses: actions/upload-artifact@v7
         with:
@@ -127,7 +127,7 @@ jobs:
           "target/$TARGET/release/$BIN.exe" --version
           name="$BIN-$VERSION-$TARGET"
           mkdir -p "dist/$name"
-          cp "target/$TARGET/release/$BIN.exe" README.md "dist/$name/"
+          cp "target/$TARGET/release/$BIN.exe" README.md LICENSE "dist/$name/"
           (cd dist && 7z a -tzip "$name.zip" "$name")
       - uses: actions/upload-artifact@v7
         with:
@@ -159,7 +159,7 @@ jobs:
             "target/x86_64-apple-darwin/release/$BIN"
           lipo "dist/$name/$BIN" -verify_arch arm64 x86_64
           "dist/$name/$BIN" --version
-          cp README.md "dist/$name/"
+          cp README.md LICENSE "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
       - uses: actions/upload-artifact@v7
         with:

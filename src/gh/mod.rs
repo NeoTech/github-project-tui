@@ -3,8 +3,10 @@
 //! Every call spawns `gh` with an explicit argument vector. Free-form text (titles,
 //! bodies, file contents) is sent as JSON on stdin so it needs no quoting on any OS.
 
+mod accounts;
 pub mod commit;
 mod insights;
+mod locate;
 pub mod models;
 pub mod throttle;
 
@@ -17,6 +19,7 @@ use base64::Engine;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+pub use accounts::{RepoSummary, Scope};
 pub use models::*;
 
 const ISSUE_LIST: &str = "number,title,state,url,author,labels,assignees,createdAt,updatedAt";
@@ -37,7 +40,7 @@ pub struct Gh {
 }
 
 fn program() -> OsString {
-    std::env::var_os("ISSUES_BOARD_GH").unwrap_or_else(|| "gh".into())
+    locate::find().unwrap_or_else(|| "gh".into())
 }
 
 fn exec(program: &OsString, args: &[&str], stdin: Option<&[u8]>) -> Result<String> {
@@ -64,7 +67,7 @@ fn exec_now(program: &OsString, args: &[&str], stdin: Option<&[u8]>) -> Result<S
         .stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
-            anyhow!("GitHub CLI `gh` was not found on PATH. Install it from https://cli.github.com")
+            anyhow!(locate::install_help())
         } else {
             anyhow!("could not start gh: {e}")
         }
@@ -101,6 +104,11 @@ fn exec_now(program: &OsString, args: &[&str], stdin: Option<&[u8]>) -> Result<S
 
 fn parse<T: DeserializeOwned>(text: &str) -> Result<T> {
     serde_json::from_str(text).context("unexpected output from gh")
+}
+
+/// Fails, with installation instructions if there is no `gh`, unless it can be run.
+pub fn require() -> Result<()> {
+    exec(&program(), &["--version"], None).map(drop)
 }
 
 /// Percent-encodes a value for use in an API path, leaving `/` alone.
@@ -250,11 +258,16 @@ impl Gh {
         parse(&self.api(method, path, body)?)
     }
 
-    /// Fetches every page of a list endpoint.
+    /// Fetches every page of a list below `repos/{owner}/{name}/`.
     fn api_pages<T: DeserializeOwned>(&self, path: &str) -> Result<Vec<T>> {
-        let (host, repo) = self.host_and_path();
-        let endpoint = format!("repos/{repo}/{path}");
-        let mut args = vec!["api", "--paginate", endpoint.as_str()];
+        let (_, repo) = self.host_and_path();
+        self.pages(&format!("repos/{repo}/{path}"))
+    }
+
+    /// Fetches every page of a list endpoint.
+    fn pages<T: DeserializeOwned>(&self, endpoint: &str) -> Result<Vec<T>> {
+        let (host, _) = self.host_and_path();
+        let mut args = vec!["api", "--paginate", endpoint];
         if let Some(h) = host {
             args.extend(["--hostname", h]);
         }

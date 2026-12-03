@@ -1195,6 +1195,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         ("p", "person"),
         ("t", "label"),
         ("x", "clear"),
+        ("R", "repository"),
     ];
     let hints = first
         .iter()

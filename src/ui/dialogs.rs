@@ -430,7 +430,8 @@ PgUp PgDn g G      page, top, bottom
 Enter              read the selection, or open its actions
 Space or a         action menu for the selection
 /                  filter the list      Esc  back / clear
-r refresh    R switch repository    q quit
+r refresh    q quit
+R                  switch repository: yours, organizations, or by name
 Mouse: click to focus and select, wheel to scroll
 # Issues and pull requests
 n new   e edit   c comment   L labels   A assignees   x close/reopen
@@ -458,6 +459,7 @@ s                  sort: priority, oldest, updated, label
 f / w              author group / period of 7, 30, 90 days
 p / t              filter by person / label
 x                  clear filters
+R                  switch repository
 Esc, q or S        back to the Workspace
 # Pages
 1 Overview   2 Now        3 Board    4 Priorities

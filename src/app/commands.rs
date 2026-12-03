@@ -252,6 +252,11 @@ impl App {
     }
 
     pub fn perform(&mut self, cmd: Cmd) {
+        let always = [Cmd::SwitchRepo, Cmd::Help, Cmd::Quit, Cmd::Settings];
+        if self.detached() && !always.contains(&cmd) {
+            self.open_switcher();
+            return;
+        }
         match cmd {
             Cmd::Refresh => self.refresh(),
             Cmd::Statistics => self.open_stats(),
@@ -264,7 +269,7 @@ impl App {
                 self.focus = Focus::List;
                 self.filtering = true;
             }
-            Cmd::SwitchRepo => self.repo_form(),
+            Cmd::SwitchRepo => self.open_switcher(),
             Cmd::StateFilter => {
                 if self.section == Section::Issues {
                     self.issue_state = (self.issue_state + 1) % ISSUE_STATES.len();
@@ -1091,37 +1096,6 @@ impl App {
                 app.open(ModalKind::Picker(picker));
             },
         );
-    }
-
-    fn repo_form(&mut self) {
-        let current = self.gh.repo.clone();
-        let form = Form::new(
-            "Switch repository",
-            "Open",
-            vec![Field::line("Repository", &current).hint("owner/name")],
-            |app, v, id| {
-                let wanted = v[0].trim().to_string();
-                if !app.staged.is_empty() {
-                    app.form_error(id, "Commit or unstage your edits first");
-                    return;
-                }
-                app.lock_form(id);
-                app.spawn(
-                    move |_| Gh::connect(Some(&wanted)),
-                    move |app, result| match result {
-                        Ok((gh, repo)) => {
-                            if app.modals.iter().any(|m| m.id == id) {
-                                app.reset(gh, repo);
-                            }
-                        }
-                        Err(e) => {
-                            app.form_error(id, &format!("{e:#}"));
-                        }
-                    },
-                );
-            },
-        );
-        self.open(ModalKind::Form(form));
     }
 
     fn browse(&mut self) {

@@ -7,6 +7,7 @@ mod render;
 mod settings;
 mod stats;
 mod ui;
+mod update;
 mod workflow;
 
 use std::io::stdout;
@@ -25,8 +26,10 @@ use app::{App, Section};
 const USAGE: &str = "issues-board: GitHub issues, pull requests and Actions in the terminal
 
 Usage: issues-board [OPTIONS] [OWNER/REPO]
+       issues-board self-update [--check] [--force]
 
-Without OWNER/REPO the repository of the current directory is used.
+Without OWNER/REPO the repository of the current directory is used; outside a
+repository you are asked to pick one.
 
 Options:
   -R, --repo <OWNER/REPO>  repository to open
@@ -78,7 +81,11 @@ fn run(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
     let started = Instant::now();
     let mut frame = 0;
     let mut redraw = true;
-    app.load(Section::Issues);
+    if app.detached() {
+        app.open_switcher();
+    } else {
+        app.load(Section::Issues);
+    }
     while !app.quit {
         redraw |= app.receive();
         redraw |= app.tick();
@@ -116,14 +123,37 @@ fn run(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
     Ok(())
 }
 
+/// Opens the wanted repository. Run outside any repository, the program starts
+/// without one so that it can be picked from a list.
+fn connect(wanted: Option<&str>) -> Result<(gh::Gh, gh::RepoInfo)> {
+    gh::require()?;
+    gh::Gh::connect(wanted).or_else(|e| {
+        let detached = gh::Gh::detached();
+        match detached.login() {
+            Ok(_) if wanted.is_none() => Ok((
+                detached,
+                gh::RepoInfo {
+                    default_branch: "main".into(),
+                },
+            )),
+            Ok(_) => Err(e.context("could not open that repository")),
+            Err(_) => {
+                Err(e.context("could not reach GitHub; are you signed in? Run: gh auth login"))
+            }
+        }
+    })
+}
+
 fn start() -> Result<()> {
-    let Some(options) = options(std::env::args().skip(1))? else {
+    let mut args = std::env::args().skip(1).peekable();
+    if args.next_if(|a| a == "self-update").is_some() {
+        return update::command(args);
+    }
+    let Some(options) = options(args)? else {
         return Ok(());
     };
     eprintln!("Connecting to GitHub…");
-    let (gh, repo) = gh::Gh::connect(options.repo.as_deref()).map_err(|e| {
-        e.context("could not open a repository (run inside a clone, or pass owner/name)")
-    })?;
+    let (gh, repo) = connect(options.repo.as_deref())?;
     let mut app = App::new(gh, repo);
     app.config_path = settings::default_path();
     let loaded = match &app.config_path {

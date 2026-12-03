@@ -198,6 +198,10 @@ impl App {
     }
 
     pub fn open_stats(&mut self) {
+        if self.detached() {
+            self.open_switcher();
+            return;
+        }
         self.open(ModalKind::Statistics);
         let outdated = self.stats.stale;
         // History is expensive, so it is reused for a while; `r` forces a reload.
@@ -336,6 +340,7 @@ impl App {
                 self.save_settings();
             }
             KeyCode::Char(',') => self.settings_form(),
+            KeyCode::Char('R') => self.open_switcher(),
             KeyCode::Left | KeyCode::Char('h') => s.turn(-1),
             KeyCode::Right | KeyCode::Char('l') => s.turn(1),
             KeyCode::Up | KeyCode::Char('k') => s.scroll = s.scroll.saturating_sub(1),

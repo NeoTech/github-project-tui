@@ -12,21 +12,48 @@ login and stores no tokens. It is built for Linux, macOS and Windows.
 
 ## Requirements
 
-- `gh` on your `PATH`, signed in (`gh auth login`)
-- A recent stable Rust toolchain to build
+- Your own [GitHub CLI](https://cli.github.com), signed in with `gh auth login`.
+  issues-board finds it on your `PATH` or in the usual install locations; set
+  `ISSUES_BOARD_GH` to its full path if it lives elsewhere.
+- `curl` for installing and updating (included in macOS, Windows 10+ and most Linux systems)
 
-## Install and run
+## Install
 
-Download an archive from the repository's Releases page, unpack it and put
-`issues-board` on your `PATH`, or build from a clone:
+Linux and macOS, into `~/.local/bin` (or `~/bin` / `~/.cargo/bin` if that is what is
+on your `PATH`):
 
 ```sh
-cargo install --path .
+curl -fsSL https://raw.githubusercontent.com/NeoTech/github-project-tui/main/install.sh | sh
+```
 
-issues-board                 # repository of the current directory
+Windows (PowerShell), into `%USERPROFILE%\.local\bin`, which is added to your user `PATH`:
+
+```powershell
+irm https://raw.githubusercontent.com/NeoTech/github-project-tui/main/install.ps1 | iex
+```
+
+`ISSUES_BOARD_VERSION` picks a release and `ISSUES_BOARD_INSTALL_DIR` another directory.
+The download is checked against the release's `SHA256SUMS`. You can also download an
+archive from the [Releases page](https://github.com/NeoTech/github-project-tui/releases),
+or build from a clone with a recent stable Rust: `cargo install --path .`.
+
+## Update
+
+```sh
+issues-board self-update --check   # is there a newer release?
+issues-board self-update           # download it and replace this program
+```
+
+## Run
+
+```sh
+issues-board                 # repository of the current directory, or pick one
 issues-board owner/name      # any repository
 issues-board --no-mouse      # leave text selection to the terminal
 ```
+
+Inside the program `R` switches repository: choose all repositories, your own or one
+of your organizations, then the repository (type to search), or enter `owner/name`.
 
 ## Layout
 
@@ -144,8 +171,8 @@ Pushing a version tag builds and publishes a release (`.github/workflows/release
 
 ```sh
 # the tag must match `version` in Cargo.toml
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.1
+git push origin v0.2.1
 ```
 
 | Archive | For |
@@ -163,3 +190,7 @@ the archives as workflow artifacts without publishing.
 
 The macOS binary is not signed or notarised. If macOS blocks a downloaded copy, run
 `xattr -d com.apple.quarantine issues-board`.
+
+## License
+
+Copyright 2026 NeoTech. Licensed under the [Apache License, Version 2.0](LICENSE).
