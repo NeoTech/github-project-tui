@@ -1,0 +1,204 @@
+name: Release
+
+# Push a tag such as v0.1.0 to publish a release. Running the workflow by hand
+# builds the same archives without publishing anything.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  BIN: issues-board
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - name: Determine the version
+        id: version
+        shell: bash
+        run: |
+          crate="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            if [[ "$GITHUB_REF_NAME" != "v$crate" ]]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match version $crate in Cargo.toml (expected v$crate)"
+              exit 1
+            fi
+            echo "version=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=v$crate-dev.${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  linux:
+    name: ${{ matrix.target }}
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # glibc builds run in an older distribution so they start on more systems.
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+            container: ubuntu:22.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+            container: ubuntu:22.04
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    env:
+      TARGET: ${{ matrix.target }}
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - name: Install build tools in the container
+        if: matrix.container
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates curl file
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add "$TARGET"
+      - run: cargo test --locked --target "$TARGET"
+      - run: cargo build --locked --release --target "$TARGET"
+      - name: Check the binary
+        shell: bash
+        run: |
+          binary="target/$TARGET/release/$BIN"
+          "$binary" --version
+          if [[ "$TARGET" == *musl ]]; then
+            if readelf -d "$binary" | grep -q NEEDED; then
+              echo "::error::the musl build is not statically linked"
+              exit 1
+            fi
+          else
+            echo "Newest glibc symbol required:"
+            objdump -T "$binary" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1
+          fi
+      - name: Package
+        shell: bash
+        run: |
+          name="$BIN-$VERSION-$TARGET"
+          mkdir -p "dist/$name"
+          cp "target/$TARGET/release/$BIN" README.md "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  windows:
+    name: x86_64-pc-windows-msvc
+    needs: verify
+    runs-on: windows-latest
+    env:
+      TARGET: x86_64-pc-windows-msvc
+      VERSION: ${{ needs.verify.outputs.version }}
+      # Link the C runtime in, so no Visual C++ redistributable is needed.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo test --locked --target x86_64-pc-windows-msvc
+      - run: cargo build --locked --release --target x86_64-pc-windows-msvc
+      - name: Check and package
+        shell: bash
+        run: |
+          "target/$TARGET/release/$BIN.exe" --version
+          name="$BIN-$VERSION-$TARGET"
+          mkdir -p "dist/$name"
+          cp "target/$TARGET/release/$BIN.exe" README.md "dist/$name/"
+          (cd dist && 7z a -tzip "$name.zip" "$name")
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-windows
+          path: dist/*.zip
+          if-no-files-found: error
+
+  macos:
+    name: universal-apple-darwin
+    needs: verify
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: cargo test --locked
+      - run: cargo build --locked --release --target aarch64-apple-darwin
+      - run: cargo build --locked --release --target x86_64-apple-darwin
+      - name: Combine, check and package
+        shell: bash
+        run: |
+          name="$BIN-$VERSION-universal-apple-darwin"
+          mkdir -p "dist/$name"
+          lipo -create -output "dist/$name/$BIN" \
+            "target/aarch64-apple-darwin/release/$BIN" \
+            "target/x86_64-apple-darwin/release/$BIN"
+          lipo "dist/$name/$BIN" -verify_arch arm64 x86_64
+          "dist/$name/$BIN" --version
+          cp README.md "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-macos
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    needs: [verify, linux, windows, macos]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        shell: bash
+        run: |
+          cd dist
+          count=$(ls *.tar.gz *.zip | wc -l)
+          if [[ "$count" -ne 6 ]]; then
+            echo "::error::expected 6 archives, found $count"
+            exit 1
+          fi
+          sha256sum *.tar.gz *.zip > SHA256SUMS
+          # A version with a suffix, such as v1.0.0-rc.1, is a prerelease.
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" *.tar.gz *.zip SHA256SUMS --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" *.tar.gz *.zip SHA256SUMS \
+              --verify-tag --generate-notes --title "$GITHUB_REF_NAME" "${flags[@]}"
+          fi

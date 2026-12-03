@@ -1,0 +1,22 @@
+[package]
+name = "issues-board"
+version = "0.1.0"
+description = "A terminal board for GitHub issues, pull requests and Actions, built on the gh CLI"
+repository = "https://github.com/NeoTech/github-project-tui"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+base64 = "0.23.1"
+crossterm = "0.29.0"
+ratatui = "0.30.2"
+ratatui-textarea = "0.9.5"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+unicode-width = "0.2.3"
+yaml-rust2 = "0.13.2"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
