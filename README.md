@@ -10,6 +10,8 @@ login and stores no tokens. It is built for Linux, macOS and Windows.
 - Edit files and workflows and commit them as a pull request
 - A statistics screen with live pull request status, a board, velocity and insights
 
+<img src="screenshot.png">
+
 ## Requirements
 
 - Your own [GitHub CLI](https://cli.github.com), signed in with `gh auth login`.
