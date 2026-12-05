@@ -268,7 +268,7 @@ impl App {
     }
 
     /// Moves the selection or scrolls, depending on which pane has focus.
-    fn step(&mut self, delta: isize) {
+    pub(super) fn step(&mut self, delta: isize) {
         match self.focus {
             Focus::Nav => {
                 let now = self.section.index() as isize;
@@ -286,7 +286,7 @@ impl App {
         }
     }
 
-    fn select(&mut self, delta: isize) {
+    pub(super) fn select(&mut self, delta: isize) {
         let len = self.visible(self.section).len();
         let pane = self.pane_mut();
         let now = pane.selected.min(len.saturating_sub(1)) as isize;
@@ -417,7 +417,23 @@ impl App {
                 KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') => return,
                 _ => {}
             },
-            ModalKind::Confirm { on_yes, on_no, .. } => match key.code {
+            ModalKind::Confirm {
+                on_yes,
+                on_no,
+                scroll,
+                unseen,
+                ..
+            } => match key.code {
+                KeyCode::Down | KeyCode::Char('j') => *scroll = scroll.saturating_add(1),
+                KeyCode::Up | KeyCode::Char('k') => *scroll = scroll.saturating_sub(1),
+                KeyCode::PageDown | KeyCode::Char(' ') => *scroll = scroll.saturating_add(10),
+                KeyCode::PageUp => *scroll = scroll.saturating_sub(10),
+                KeyCode::End => *scroll = u16::MAX,
+                KeyCode::Home => *scroll = 0,
+                // Nothing is agreed to unseen: `y` first shows the rest.
+                KeyCode::Char('y') | KeyCode::Char('Y') if unseen.is_some_and(|n| n > 0) => {
+                    self.say(Tone::Info, "Scroll to the end first (↓ / PgDn), then y");
+                }
                 // Enter is deliberately not accepted: it is too easy to press twice.
                 KeyCode::Char('y') | KeyCode::Char('Y') => {
                     let yes = on_yes.clone();
@@ -674,6 +690,7 @@ fn picker_key(p: &mut Picker, key: KeyEvent) -> Outcome {
     }
     let len = p.visible().len();
     match key.code {
+        KeyCode::Enter if p.allow_new && !p.filter.trim().is_empty() => p.add_typed(),
         KeyCode::Enter => {
             if p.multi || len > 0 {
                 return Outcome::Submit;
@@ -685,6 +702,7 @@ fn picker_key(p: &mut Picker, key: KeyEvent) -> Outcome {
         KeyCode::PageUp => p.selected = p.selected.saturating_sub(10),
         KeyCode::Char(' ') if p.multi => {
             if let Some(&i) = p.visible().get(p.selected)
+                && !p.locked.contains(&i)
                 && !p.checked.remove(&i)
             {
                 p.checked.insert(i);

@@ -56,7 +56,12 @@ pub fn draw(f: &mut Frame, app: &mut App) {
                 );
             }
             ModalKind::Confirm {
-                title, text, on_no, ..
+                title,
+                text,
+                on_no,
+                scroll,
+                unseen,
+                ..
             } => {
                 let width = 64.min(f.area().width.saturating_sub(2));
                 let lines = wrap(
@@ -67,9 +72,32 @@ pub fn draw(f: &mut Frame, app: &mut App) {
                     width.saturating_sub(4) as usize,
                 );
                 let area = centered(f.area(), width, lines.len() as u16 + 4);
-                let mut all = lines;
-                all.push(Line::default());
-                all.push(Line::from(vec![
+                // The text scrolls above a fixed answer line.
+                let rows = area.height.saturating_sub(4) as usize;
+                let max = lines.len().saturating_sub(rows) as u16;
+                *scroll = (*scroll).min(max);
+                let left = max - *scroll;
+                *unseen = Some(unseen.map_or(left, |n| n.min(left)));
+                let mut block = frame_block(title, Color::Yellow);
+                if max > 0 {
+                    let more = if left > 0 {
+                        format!(" ↓ {left} more line(s) · ↑↓ PgUp PgDn scroll ")
+                    } else {
+                        " end · ↑↓ PgUp PgDn scroll ".into()
+                    };
+                    block = block.title_bottom(more);
+                }
+                let inner = block.inner(area).inner(ratatui::layout::Margin::new(1, 0));
+                let [text_area, _, answer_area] = Layout::vertical([
+                    Constraint::Min(0),
+                    Constraint::Length(1),
+                    Constraint::Length(1),
+                ])
+                .areas(inner);
+                f.render_widget(Clear, area);
+                f.render_widget(block, area);
+                f.render_widget(Paragraph::new(lines).scroll((*scroll, 0)), text_area);
+                let answer = Line::from(vec![
                     Span::styled(" y ", Style::default().bg(Color::Red).fg(Color::White)),
                     Span::raw(" yes    "),
                     Span::styled(" n ", Style::default().bg(Color::DarkGray).fg(Color::White)),
@@ -79,8 +107,8 @@ pub fn draw(f: &mut Frame, app: &mut App) {
                     } else {
                         ""
                     }),
-                ]));
-                popup(f, area, frame_block(title, Color::Yellow), all, 0);
+                ]);
+                f.render_widget(Paragraph::new(answer), answer_area);
             }
             ModalKind::Message {
                 title,
@@ -103,7 +131,12 @@ pub fn draw(f: &mut Frame, app: &mut App) {
                     as u16;
                 *scroll = (*scroll).min(max);
                 let color = if *error { Color::Red } else { Color::Cyan };
-                let block = frame_block(title, color).title_bottom(" Esc close ");
+                let hint = if max > 0 {
+                    " ↑↓ PgUp PgDn scroll · Esc close "
+                } else {
+                    " Esc close "
+                };
+                let block = frame_block(title, color).title_bottom(hint);
                 popup(f, area, block, lines, *scroll);
             }
             ModalKind::Help { scroll } => {
@@ -298,7 +331,9 @@ fn draw_picker(f: &mut Frame, p: &mut Picker) {
         .min(f.area().height.saturating_sub(4))
         .max(8);
     let area = centered(f.area(), 60, height);
-    let hint = if p.multi {
+    let hint = if p.allow_new {
+        " Space toggle · name+Enter add · Enter apply · Esc "
+    } else if p.multi {
         " Space toggle · Enter apply · Esc cancel "
     } else {
         " Enter choose · Esc cancel "
@@ -326,7 +361,9 @@ fn draw_picker(f: &mut Frame, p: &mut Picker) {
         .map(|&i| {
             let item = &p.items[i];
             let mut spans = Vec::new();
-            if p.multi {
+            if p.locked.contains(&i) {
+                spans.push(Span::styled(" [=] ", Style::default().fg(Color::DarkGray)));
+            } else if p.multi {
                 spans.push(Span::raw(if p.checked.contains(&i) {
                     " [x] "
                 } else {
@@ -343,6 +380,12 @@ fn draw_picker(f: &mut Frame, p: &mut Picker) {
                 spans.push(Span::styled("■ ", Style::default().fg(label_color(c))));
             }
             spans.push(Span::raw(clean(&item.label)));
+            if p.locked.contains(&i) {
+                spans.push(Span::styled(
+                    "  set by GitHub, cannot be removed",
+                    Style::default().fg(Color::DarkGray),
+                ));
+            }
             ListItem::new(Line::from(spans))
         })
         .collect();
@@ -456,6 +499,11 @@ Self-hosted runners of the repository (needs admin access)
 f all / online / offline   M load more
 A busy runner shows its job; v goes to that run under Action Runs
 n registration token   N removal token (asks first; s shows, t c w copy)
+L labels (GitHub's read-only labels stay)   m mark / unmark   U unmark all
+Marked runners: + add labels   - remove labels   C remove all custom labels
+T copy the labels of the runner under the cursor: add, or replace
+Bulk changes and removals list what changes and wait for y (scroll to the end first)
+Only marked runners the list shows are changed; hidden marks are left out
 # Files
 Enter open folder   e edit   n new   D delete   b branch
 Edits are staged. C commits them to a new branch and opens a PR;

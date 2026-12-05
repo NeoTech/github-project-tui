@@ -32,6 +32,10 @@ pub enum ModalKind {
         on_yes: Yes,
         /// Called on `n`; without it `n` only closes. `Esc` always only closes.
         on_no: Option<Yes>,
+        /// Lines scrolled past; drawing keeps it in range.
+        scroll: u16,
+        /// Lines not shown yet, once drawn. `y` waits until all have been seen.
+        unseen: Option<u16>,
     },
     Message {
         title: String,
@@ -238,6 +242,10 @@ pub struct Picker {
     pub error: Option<String>,
     pub busy: bool,
     pub submit: PickSubmit,
+    /// Items shown checked that cannot be unchecked.
+    pub locked: BTreeSet<usize>,
+    /// Enter on typed text adds it as a new checked item instead of applying.
+    pub allow_new: bool,
 }
 
 impl Picker {
@@ -264,7 +272,46 @@ impl Picker {
             error: None,
             busy: false,
             submit: Rc::new(submit),
+            locked: BTreeSet::new(),
+            allow_new: false,
         }
+    }
+
+    /// Shows the items whose value is in `values` as checked and fixed.
+    pub fn lock(mut self, values: &[String]) -> Self {
+        for (n, item) in self.items.iter().enumerate() {
+            if values.contains(&item.value) {
+                self.locked.insert(n);
+                self.checked.insert(n);
+            }
+        }
+        self
+    }
+
+    /// Lets the user type a value that is not among the items.
+    pub fn allow_new(mut self) -> Self {
+        self.allow_new = true;
+        self
+    }
+
+    /// Checks the item named by the typed text, adding it if there is none, and
+    /// clears the text. Locked items are left as they are.
+    pub fn add_typed(&mut self) {
+        let name = self.filter.trim().to_string();
+        if name.is_empty() {
+            return;
+        }
+        let found = self
+            .items
+            .iter()
+            .position(|i| i.value.eq_ignore_ascii_case(&name));
+        let index = found.unwrap_or_else(|| {
+            self.items.push(PickItem::plain(&name));
+            self.items.len() - 1
+        });
+        self.checked.insert(index);
+        self.filter.clear();
+        self.selected = self.visible().iter().position(|&i| i == index).unwrap_or(0);
     }
 
     pub fn visible(&self) -> Vec<usize> {

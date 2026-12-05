@@ -85,7 +85,7 @@ shows help. Narrow terminals show two panes.
 | Workflows | start with inputs `t`, view runs `v`, edit `e`, new `n`, enable/disable `E` |
 | Files | browse any branch `b`, edit `e`, new `n`, delete `D`, commit and open a PR `C` |
 | Labels | create `n`, edit `e`, delete `D` |
-| Runners | self-hosted runners: online or offline, busy or idle, OS and labels; state filter `f`; a busy runner shows its job, `v` goes to its run; registration token `n`, removal token `N` |
+| Runners | self-hosted runners: online or offline, busy or idle, OS and labels; state filter `f`; a busy runner shows its job, `v` goes to its run; registration token `n`, removal token `N`; labels `L`; mark `m`, then add `+`, remove `-`, remove all custom `C`, copy labels of the runner under the cursor `T`, unmark all `U` |
 
 The reading pane of a run shows the runner (and runner group) of each job, or the
 labels a job waits for while no runner has taken it.
@@ -114,6 +114,39 @@ through the terminal (OSC 52); in tmux this needs `set -g set-clipboard on`. Whe
 the terminal does not allow it, start with `--no-mouse` and select the text after `s`.
 The token is not saved or logged, and is forgotten when the dialog closes or the
 repository changes. Tokens for organization runners are not offered.
+
+#### Runner labels
+
+Each runner label is either set by GitHub (read-only, such as `self-hosted`, `Linux`,
+`X64`) or custom. Only custom labels can be changed; the read-only ones are shown but
+never offered for removal. Runner labels are not issue labels: the Labels section is
+not involved.
+
+| Keys | Action |
+| --- | --- |
+| `L` | labels of the runner under the cursor: the custom labels that the loaded runners use, with this runner's checked. `Space` toggles, typing a name and `Enter` adds a new one, `Enter` applies |
+| `m` | mark or unmark the runner under the cursor (`✚` in the list) and move down |
+| `+` / `-` | add labels to / remove labels from all marked runners |
+| `C` | remove all custom labels from the marked runners |
+| `T` | copy the custom labels of the runner under the cursor to the marked runners: **add** keeps their other labels, **replace** removes their other custom labels |
+| `U` | unmark all runners |
+
+`L` reads the runner's labels first and then sends only what you changed, so a label
+someone else added meanwhile stays. A change of several runners, and any change that
+removes a label, first shows each runner with the labels to add and remove and is
+written only after `y`. A long list scrolls (`↓`, `PgDn`); `y` works only once its end
+has been shown. A change applies to the marked runners the list shows: marks hidden by
+the state filter or `/` are left out, and the list title counts them (`+1 hidden`).
+Workflows choose runners by label (`runs-on`): a job that asks
+for a removed label waits in the queue until a runner with that label is online.
+
+Runners are written one at a time, and new labels are added before old ones are
+removed. The result of each runner is shown; a failed write is not repeated. A refusal
+(no admin access) or a rate limit stops the remaining runners, and after a refusal the
+labels stay read-only until you switch repository. A change is not
+started if it would go past the hourly call budget. The runners are read again
+afterwards. Runners of an organization are not supported. Saved templates are not
+available: copy from a runner instead.
 
 Issues, pull requests, runs, workflows and runners are loaded 100 at a time. Moving past the end
 of a list loads the next 100 (`M` does the same), until GitHub has no more. `r` reads

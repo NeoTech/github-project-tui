@@ -188,7 +188,17 @@ fn list_title(app: &App) -> String {
     match app.section {
         Section::Issues => title.push_str(&format!(" · {}", ISSUE_STATES[app.issue_state])),
         Section::Pulls => title.push_str(&format!(" · {}", PULL_STATES[app.pull_state])),
-        Section::Runners => title.push_str(&format!(" · {}", RUNNER_STATES[app.runner_state])),
+        Section::Runners => {
+            title.push_str(&format!(" · {}", RUNNER_STATES[app.runner_state]));
+            let marked = app.marked_runners().len();
+            if marked > 0 {
+                title.push_str(&format!(" · {marked} marked"));
+            }
+            let hidden = app.hidden_marks();
+            if hidden > 0 {
+                title.push_str(&format!(" +{hidden} hidden"));
+            }
+        }
         Section::Runs => {
             if let Some((_, name)) = &app.run_filter {
                 title.push_str(&format!(" · {}", clean(name)));
@@ -320,7 +330,15 @@ fn row(app: &App, i: usize) -> Line<'static> {
             }
             Line::from(spans)
         }
-        Section::Runners => runners::row(&app.runners[i]),
+        Section::Runners => {
+            let r = &app.runners[i];
+            let mut line = runners::row(r);
+            let marked = app.runner_labels.marked.contains(&r.id);
+            let mark = if marked { "✚ " } else { "  " };
+            line.spans
+                .insert(0, Span::styled(mark, Style::default().fg(Color::Magenta)));
+            line
+        }
     }
 }
 
