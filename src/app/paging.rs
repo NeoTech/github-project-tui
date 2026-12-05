@@ -74,6 +74,7 @@ enum Fetched {
     Pulls(Page<crate::gh::PullRequest>),
     Runs(Page<Run>),
     Workflows(Page<crate::gh::Workflow>),
+    Runners(Page<crate::gh::Runner>),
 }
 
 /// Puts the newest runs in front of the ones already held. Runs are ordered by id,
@@ -153,6 +154,7 @@ impl App {
                         Fetched::Runs(gh.runs_page(workflow, &gh.workflow_names(), after)?)
                     }
                     Section::Workflows => Fetched::Workflows(gh.workflows_page(after)?),
+                    Section::Runners => Fetched::Runners(gh.runners_page(after)?),
                     Section::Files | Section::Labels => anyhow::bail!("this list has no pages"),
                 })
             },
@@ -194,6 +196,10 @@ impl App {
             }
             Fetched::Workflows(p) => {
                 pages::append(&mut self.workflows, p.items);
+                p.next
+            }
+            Fetched::Runners(p) => {
+                pages::append(&mut self.runners, p.items);
                 p.next
             }
         };

@@ -170,7 +170,7 @@ impl App {
             }
             KeyCode::Esc => self.back(),
             KeyCode::Char(' ') | KeyCode::Char('a') => self.open_menu(),
-            KeyCode::Char(c @ '1'..='6') => {
+            KeyCode::Char(c @ '1'..='7') => {
                 self.show_section(Section::ALL[c as usize - '1' as usize]);
                 self.focus = Focus::List;
             }
