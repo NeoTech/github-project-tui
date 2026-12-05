@@ -199,6 +199,7 @@ impl App {
                     }
                 }
                 list.push(('n', "New workflow file", NewFile));
+                list.push(('M', "Load more", LoadMore));
                 if !self.staged.is_empty() {
                     list.push(('C', "Commit staged files & open PR", Commit));
                 }
@@ -273,18 +274,16 @@ impl App {
             Cmd::StateFilter => {
                 if self.section == Section::Issues {
                     self.issue_state = (self.issue_state + 1) % ISSUE_STATES.len();
-                    self.issues.clear();
                 } else {
                     self.pull_state = (self.pull_state + 1) % PULL_STATES.len();
-                    self.pulls.clear();
                 }
-                self.pane_mut().selected = 0;
-                self.load(self.section);
+                self.restart(self.section);
             }
             Cmd::LoadMore => {
-                self.limit += 100;
-                self.say(Tone::Info, format!("Loading up to {} items", self.limit));
-                self.load(self.section);
+                if !self.paging(self.section).has_more() {
+                    self.say(Tone::Info, "Everything is loaded");
+                }
+                self.load_more(self.section, true);
             }
             Cmd::New => match self.section {
                 Section::Issues => self.new_issue_form(),
@@ -357,14 +356,12 @@ impl App {
             Cmd::ViewRuns => {
                 let Some(w) = self.workflow() else { return };
                 self.run_filter = Some((w.id, w.name.clone()));
-                self.runs.clear();
                 self.section = Section::Runs;
-                self.panes[Section::Runs.index()].selected = 0;
-                self.load(Section::Runs);
+                self.restart(Section::Runs);
             }
             Cmd::ClearRunFilter => {
                 self.run_filter = None;
-                self.load(Section::Runs);
+                self.restart(Section::Runs);
             }
             Cmd::NewFile => {
                 if self.section == Section::Workflows {

@@ -170,7 +170,7 @@ struct Fetched {
 }
 
 impl Gh {
-    fn graphql(&self, query: &str, variables: Value) -> Result<Value> {
+    pub(super) fn graphql(&self, query: &str, variables: Value) -> Result<Value> {
         let (host, _) = self.host_and_path();
         let mut args = vec!["api", "graphql", "--input", "-"];
         if let Some(h) = host {

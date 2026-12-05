@@ -193,13 +193,30 @@ fn list_title(app: &App) -> String {
     }
     let pane = app.pane();
     if pane.loaded {
-        title.push_str(&format!(" ({})", app.visible(app.section).len()));
+        let more = if pane.paging.has_more() { "+" } else { "" };
+        title.push_str(&format!(" ({}{more})", app.visible(app.section).len()));
     }
     if !pane.filter.is_empty() {
         title.push_str(&format!(" /{}", pane.filter));
     }
     title.push(' ');
     title
+}
+
+/// Says under a paged list whether there is more of it.
+fn list_footer(app: &App) -> Option<&'static str> {
+    let pane = app.pane();
+    if matches!(app.section, Section::Files | Section::Labels) || !pane.loaded {
+        None
+    } else if pane.paging.loading {
+        Some(" Loading the next 100… ")
+    } else if pane.paging.has_more() {
+        Some(" more below: go past the end, or M ")
+    } else if pane.error.is_none() && !pane.loading {
+        Some(" end of list ")
+    } else {
+        None
+    }
 }
 
 fn row(app: &App, i: usize) -> Line<'static> {
@@ -304,7 +321,10 @@ fn row(app: &App, i: usize) -> Line<'static> {
 fn draw_list(f: &mut Frame, app: &mut App, area: Rect) {
     let focused = app.focus == Focus::List;
     let visible = app.visible(app.section);
-    let block = pane_block(list_title(app), focused);
+    let mut block = pane_block(list_title(app), focused);
+    if let Some(footer) = list_footer(app) {
+        block = block.title_bottom(footer);
+    }
     let inner = block.inner(area);
     f.render_widget(block, area);
     if visible.is_empty() {
@@ -316,7 +336,11 @@ fn draw_list(f: &mut Frame, app: &mut App, area: Rect) {
             ),
             None if pane.loading => ("Loading…".to_string(), Color::DarkGray),
             None if !pane.filter.is_empty() => (
-                "Nothing matches. Esc clears the filter.".to_string(),
+                if pane.paging.has_more() {
+                    "Nothing loaded matches. M loads more; Esc clears the filter.".to_string()
+                } else {
+                    "Nothing matches. Esc clears the filter.".to_string()
+                },
                 Color::DarkGray,
             ),
             None => (
