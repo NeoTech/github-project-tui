@@ -119,13 +119,14 @@ pub fn draw(f: &mut Frame, app: &mut App) {
                 popup(f, area, block, lines, *scroll);
             }
             ModalKind::Editor(editor) => draw_editor(f, editor, top),
+            ModalKind::RunnerToken(dialog) => super::token::draw(f, dialog),
             // Drawn separately, as it needs the whole application state.
             ModalKind::Statistics => {}
         }
     }
 }
 
-fn centered(screen: Rect, width: u16, height: u16) -> Rect {
+pub(super) fn centered(screen: Rect, width: u16, height: u16) -> Rect {
     let width = width.min(screen.width);
     let height = height.min(screen.height);
     Rect::new(
@@ -136,7 +137,7 @@ fn centered(screen: Rect, width: u16, height: u16) -> Rect {
     )
 }
 
-fn frame_block(title: &str, color: Color) -> Block<'static> {
+pub(super) fn frame_block(title: &str, color: Color) -> Block<'static> {
     Block::bordered()
         .border_type(BorderType::Double)
         .border_style(Style::default().fg(color))
@@ -146,7 +147,7 @@ fn frame_block(title: &str, color: Color) -> Block<'static> {
         ))
 }
 
-fn popup(f: &mut Frame, area: Rect, block: Block, lines: Vec<Line>, scroll: u16) {
+pub(super) fn popup(f: &mut Frame, area: Rect, block: Block, lines: Vec<Line>, scroll: u16) {
     let inner = block.inner(area).inner(ratatui::layout::Margin::new(1, 0));
     f.render_widget(Clear, area);
     f.render_widget(block, area);
@@ -454,6 +455,7 @@ Each job of a run shows its runner, or the labels it waits for
 Self-hosted runners of the repository (needs admin access)
 f all / online / offline   M load more
 A busy runner shows its job; v goes to that run under Action Runs
+n registration token   N removal token (asks first; s shows, t c w copy)
 # Files
 Enter open folder   e edit   n new   D delete   b branch
 Edits are staged. C commits them to a new branch and opens a PR;

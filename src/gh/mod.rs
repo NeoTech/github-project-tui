@@ -12,6 +12,7 @@ pub mod models;
 pub mod pages;
 pub mod runners;
 pub mod throttle;
+pub mod token;
 
 use std::ffi::OsString;
 use std::io::Write;

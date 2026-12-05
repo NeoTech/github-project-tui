@@ -5,6 +5,7 @@ mod dialogs;
 mod runners;
 mod stats;
 mod theme;
+mod token;
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
