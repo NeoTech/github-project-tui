@@ -487,6 +487,16 @@ impl Gh {
         self.api_pages("labels?per_page=100")
     }
 
+    /// Whether the signed-in account may create labels: write access or more.
+    pub fn can_create_labels(&self) -> Result<bool> {
+        let args = ["repo", "view", &self.repo, "--json", "viewerPermission"];
+        let v: Value = parse(&self.run(&args)?)?;
+        Ok(matches!(
+            v["viewerPermission"].as_str(),
+            Some("ADMIN" | "MAINTAIN" | "WRITE")
+        ))
+    }
+
     pub fn create_label(&self, name: &str, color: &str, description: &str) -> Result<()> {
         let color = format!("--color={color}");
         let description = format!("--description={description}");

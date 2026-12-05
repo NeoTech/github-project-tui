@@ -419,6 +419,7 @@ impl App {
             title: title.to_string(),
             text: text.into(),
             on_yes,
+            on_no: None,
         });
     }
 

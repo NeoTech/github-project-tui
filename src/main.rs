@@ -85,6 +85,7 @@ fn run(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
         app.open_switcher();
     } else {
         app.load(Section::Issues);
+        app.check_labels();
     }
     while !app.quit {
         redraw |= app.receive();

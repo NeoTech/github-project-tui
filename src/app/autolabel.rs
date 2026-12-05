@@ -8,7 +8,7 @@ use anyhow::{Result, bail};
 use crate::gh::Gh;
 use crate::gh::linked::{LOOKUP, OpenPull};
 use crate::gh::pages::{Page, first_pages};
-use crate::stats::priority_of;
+use crate::stats::{PAUSED, is_paused, priority_of};
 
 use super::{App, Section, Tone};
 
@@ -60,8 +60,14 @@ pub fn references(body: &str) -> Vec<u64> {
     found
 }
 
+/// The rank of a label: its priority, [`PAUSED`] for `P?`, or none.
+fn rank_of(label: &str) -> Option<u8> {
+    priority_of(label).or_else(|| is_paused(label).then_some(PAUSED))
+}
+
+/// A paused `P?` counts as a priority, so that no second one is added.
 fn has_priority(labels: &[String]) -> bool {
-    labels.iter().any(|l| priority_of(l).is_some())
+    labels.iter().any(|l| rank_of(l).is_some())
 }
 
 /// A label to add to a pull request, and the issue it comes from.
@@ -73,7 +79,8 @@ pub struct Labelling {
 }
 
 /// What each pull request without a priority should get: the highest priority
-/// (lowest number) among its linked issues, the first such label on a tie.
+/// (lowest number) among its linked issues, the first such label on a tie. A
+/// paused `P?` is copied only when no linked issue has a real priority.
 fn plan(pulls: &[&OpenPull], known: &HashMap<u64, Vec<String>>) -> Vec<Labelling> {
     let mut jobs = Vec::new();
     for pull in pulls.iter().filter(|p| !has_priority(&p.labels)) {
@@ -82,7 +89,7 @@ fn plan(pulls: &[&OpenPull], known: &HashMap<u64, Vec<String>>) -> Vec<Labelling
         let mut best: Option<(u8, &String, u64)> = None;
         for issue in linked.into_iter().filter(|&n| n != pull.number) {
             for label in known.get(&issue).into_iter().flatten() {
-                if let Some(p) = priority_of(label)
+                if let Some(p) = rank_of(label)
                     && best.is_none_or(|b| p < b.0)
                 {
                     best = Some((p, label, issue));
@@ -394,6 +401,24 @@ mod tests {
         run(&f);
         assert!(written(&f).is_empty());
         assert!(f.asked.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_paused_label_counts_as_a_priority() {
+        let f = fake(
+            vec![
+                pull(15, &["P?"], "Fixes #1"),
+                pull(16, &[], "Fixes #2\nRefs #1"),
+                pull(17, &[], "Fixes #2"),
+            ],
+            &[(1, &["P9"]), (2, &["priority: p?"])],
+        );
+        run(&f);
+        // #15 is paused already; a real priority beats a paused one.
+        assert_eq!(
+            written(&f),
+            [(16, "P9".into()), (17, "priority: p?".into())]
+        );
     }
 
     #[test]

@@ -192,6 +192,7 @@ impl App {
                     hourly_calls: n(HOURLY, 6).map_or(old.hourly_calls, |x| x as usize),
                     reserve_percent: n(RESERVE, 7).unwrap_or(old.reserve_percent),
                     auto_label: v[8] == "true",
+                    label_setup: old.label_setup.clone(),
                 };
                 if settings.auto_label && !old.auto_label {
                     // Turning it on again is a way to retry what failed.
