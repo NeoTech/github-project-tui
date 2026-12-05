@@ -84,6 +84,16 @@ pub fn read_token(reply: Secret) -> Result<RunnerToken> {
     if token.expose().is_empty() {
         return Err(anyhow!("GitHub's reply held an empty token."));
     }
+    // The token goes unquoted into a command the user pastes into a shell.
+    if !token
+        .expose()
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b"-_.+/=".contains(&b))
+    {
+        return Err(anyhow!(
+            "GitHub's reply held a token with unexpected characters. It is not shown here."
+        ));
+    }
     Ok(RunnerToken { token, expires_at })
 }
 
@@ -159,6 +169,8 @@ mod tests {
             format!(r#"{{"token":"{FAKE}","expires_at":7"#),
             format!("{FAKE} not json"),
             r#"{"token":""}"#.to_string(),
+            format!(r#"{{"token":"{FAKE}; rm -rf ~"}}"#),
+            format!(r#"{{"token":"{FAKE}\nwhoami"}}"#),
         ] {
             let e = read_token(Secret::new(reply.clone())).err().unwrap();
             let text = format!("{e:#} {e:?}");

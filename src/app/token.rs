@@ -87,7 +87,6 @@ impl App {
     pub(super) fn token_received(&mut self, kind: TokenKind, result: Result<RunnerToken>) {
         match result {
             Ok(token) => {
-                self.say(Tone::Good, format!("Got a {} token", kind.name()));
                 let url = self.gh.web_url();
                 self.open(ModalKind::RunnerToken(Box::new(TokenDialog {
                     kind,
@@ -95,6 +94,29 @@ impl App {
                     url,
                     shown: false,
                 })));
+                // The reply may arrive while another dialog takes keys: then the
+                // token waits underneath it, so that typed letters cannot show or
+                // copy it (only the statistics window stays below, as it is drawn
+                // first).
+                let at = self
+                    .modals
+                    .iter()
+                    .rposition(|m| matches!(m.kind, ModalKind::Statistics))
+                    .map_or(0, |i| i + 1);
+                if at + 1 < self.modals.len()
+                    && let Some(dialog) = self.modals.pop()
+                {
+                    self.modals.insert(at, dialog);
+                    self.say(
+                        Tone::Good,
+                        format!(
+                            "Got a {} token; it shows when this dialog closes",
+                            kind.name()
+                        ),
+                    );
+                } else {
+                    self.say(Tone::Good, format!("Got a {} token", kind.name()));
+                }
             }
             Err(e) => {
                 self.say(Tone::Bad, "No runner token");
@@ -230,6 +252,28 @@ mod tests {
         assert_eq!(dialog(&app).unwrap().visible_token(), FAKE);
         press(&mut app, KeyCode::Char('s'));
         assert_eq!(dialog(&app).unwrap().visible_token(), MASK);
+    }
+
+    #[test]
+    fn a_late_token_waits_under_an_open_dialog() {
+        let mut app = app();
+        app.confirm("Other", "Something else?", |_| {});
+        app.token_received(TokenKind::Registration, Ok(token()));
+        assert!(matches!(
+            app.modals.last().map(|m| &m.kind),
+            Some(ModalKind::Confirm { .. })
+        ));
+        // Letters meant for the other dialog neither show nor copy the token.
+        for c in ['s', 't', 'c', 'w'] {
+            press(&mut app, KeyCode::Char(c));
+        }
+        assert!(app.clipboard.is_none());
+        assert!(!dialog(&app).unwrap().shown);
+        press(&mut app, KeyCode::Esc);
+        assert!(matches!(
+            app.modals.last().map(|m| &m.kind),
+            Some(ModalKind::RunnerToken(_))
+        ));
     }
 
     #[test]
