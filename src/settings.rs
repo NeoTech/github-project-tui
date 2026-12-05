@@ -24,6 +24,8 @@ pub struct Settings {
     pub hourly_calls: usize,
     /// Automatic refresh stops when less than this share of GitHub's quota is left.
     pub reserve_percent: u64,
+    /// On refresh, give open pull requests without a priority that of their issue.
+    pub auto_label: bool,
 }
 
 impl Default for Settings {
@@ -37,6 +39,7 @@ impl Default for Settings {
             spacing_ms: 100,
             hourly_calls: 1000,
             reserve_percent: 20,
+            auto_label: false,
         }
     }
 }

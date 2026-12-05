@@ -1,5 +1,6 @@
 //! Application state and background loading.
 
+mod autolabel;
 pub mod commands;
 pub mod files;
 pub mod input;
@@ -167,6 +168,10 @@ pub struct App {
     quota_asked: Option<Instant>,
     /// No automatic refreshing before this time.
     backed_off: Option<Instant>,
+    /// A pass of automatic pull request labelling is running.
+    pub labelling: bool,
+    /// Labels that could not be added, by pull request; not tried again.
+    pub label_failures: HashSet<(u64, String)>,
     /// Item opened from the statistics window, kept in its list.
     pub pinned: Option<Pinned>,
 
@@ -225,6 +230,8 @@ impl App {
             quota: None,
             quota_asked: None,
             backed_off: None,
+            labelling: false,
+            label_failures: HashSet::new(),
             pinned: None,
             files_ref,
             tree: Tree::default(),
@@ -406,9 +413,11 @@ impl App {
     }
 
     /// Reloads the current list and marks everything read so far as out of date.
+    /// With the setting on, also labels open pull requests from their issues.
     pub fn refresh(&mut self) {
         self.invalidate_details();
         self.load(self.section);
+        self.auto_label();
     }
 
     pub fn invalidate_details(&mut self) {

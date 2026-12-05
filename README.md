@@ -141,10 +141,27 @@ GitHub does not allow pull requests to be deleted; `D` closes one and removes it
 | Gap between `gh` calls | 100 ms |
 | Hourly call budget for automatic refresh | 1000 |
 | Share of GitHub quota to keep in reserve | 20 % |
+| Label pull requests from their issues | off |
 
 When the budget or the reserve is reached, or GitHub reports a rate limit, automatic
 refreshing pauses and says why. Things you ask for yourself still run. One `gh` call
 can use several API requests, which is why the quota reserve is checked as well.
+
+### Labelling pull requests from their issues
+
+This setting writes to GitHub, so it is off until you turn it on. Then each `r` in
+the Workspace (any section) also checks the open pull requests, up to the 500 most
+recently updated, whatever the list shows. A pull request without a priority label
+gets the priority label of the issues it links to: GitHub's closing references, and
+`Fixes #N`, `Closes #N`, `Resolves #N` or `Refs #N` in its description. With several
+linked issues the highest priority (lowest number) wins. A pull request that already
+has a priority, or links to no issue with one, is left unchanged, and labels are
+only ever added.
+
+The check counts as automatic: it is skipped while the hourly budget, the quota
+reserve or a rate limit holds automatic refreshing back. The status line lists what
+was labelled. A label that cannot be added is shown and not tried again until the
+setting is turned off and on.
 
 ## Editing files
 
