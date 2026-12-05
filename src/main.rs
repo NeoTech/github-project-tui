@@ -112,6 +112,8 @@ fn run(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
             }
             for event in events {
                 app.handle(event);
+                // A copy to the clipboard goes to the terminal as an OSC 52 sequence.
+                app.flush_clipboard(&mut stdout())?;
                 redraw = true;
                 if app.quit {
                     break;

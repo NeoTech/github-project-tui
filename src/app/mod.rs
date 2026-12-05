@@ -11,6 +11,7 @@ mod runnerlabels;
 mod runners;
 mod statistics;
 mod switcher;
+mod token;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
@@ -29,6 +30,7 @@ use crate::settings::Settings;
 use files::FileRow;
 pub use runners::RUNNER_STATES;
 pub use statistics::{Pinned, StatsPage, StatsState, Target};
+pub use token::TokenDialog;
 
 pub const ISSUE_STATES: &[&str] = &["open", "closed", "all"];
 pub const PULL_STATES: &[&str] = &["open", "closed", "merged", "all"];
@@ -219,6 +221,8 @@ pub struct App {
     pub busy: usize,
     pub regions: Regions,
     pub quit: bool,
+    /// Text to put on the clipboard once the key has been handled.
+    pub clipboard: Option<crate::gh::token::Secret>,
 
     tx: Sender<Message>,
     rx: Receiver<Message>,
@@ -278,6 +282,7 @@ impl App {
             busy: 0,
             regions: Regions::default(),
             quit: false,
+            clipboard: None,
             tx,
             rx,
             epoch: 0,

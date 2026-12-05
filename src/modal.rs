@@ -45,6 +45,8 @@ pub enum ModalKind {
     },
     /// The full-screen statistics window; its state lives on the app.
     Statistics,
+    /// A new runner token; dropped with the dialog.
+    RunnerToken(Box<crate::app::TokenDialog>),
 }
 
 pub fn text_area(text: &str) -> TextArea<'static> {

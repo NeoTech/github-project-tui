@@ -5,6 +5,7 @@ use std::rc::Rc;
 use anyhow::Context;
 use serde_json::json;
 
+use crate::gh::token::TokenKind;
 use crate::gh::{Gh, Label};
 use crate::modal::{Field, Form, ModalKind, PickItem, Picker, Yes};
 use crate::workflow::{self, DispatchInput, InputKind};
@@ -34,6 +35,7 @@ pub enum Cmd {
     ToggleEnabled,
     ViewRuns,
     GoToRun,
+    RemovalToken,
     ClearRunFilter,
     NewFile,
     Unstage,
@@ -228,7 +230,10 @@ impl App {
                     list.extend([('e', "Edit label", Edit), ('D', "Delete label", Delete)]);
                 }
             }
-            Section::Runners => self.runner_commands(&mut list),
+            Section::Runners => {
+                self.runner_commands(&mut list);
+                self.token_commands(&mut list);
+            }
         }
         list.extend([
             ('S', "Statistics window", Statistics),
@@ -296,8 +301,10 @@ impl App {
                 Section::Issues => self.new_issue_form(),
                 Section::Pulls => self.new_pull_form(),
                 Section::Labels => self.label_form(None),
+                Section::Runners => self.ask_runner_token(TokenKind::Registration),
                 _ => {}
             },
+            Cmd::RemovalToken => self.ask_runner_token(TokenKind::Removal),
             Cmd::Edit => self.edit(),
             Cmd::Comment => self.comment_form(),
             Cmd::Labels => self.label_picker(),

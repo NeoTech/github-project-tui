@@ -85,7 +85,7 @@ shows help. Narrow terminals show two panes.
 | Workflows | start with inputs `t`, view runs `v`, edit `e`, new `n`, enable/disable `E` |
 | Files | browse any branch `b`, edit `e`, new `n`, delete `D`, commit and open a PR `C` |
 | Labels | create `n`, edit `e`, delete `D` |
-| Runners | self-hosted runners: online or offline, busy or idle, OS and labels; state filter `f`; a busy runner shows its job, `v` goes to its run; labels `L`; mark `m`, then add `+`, remove `-`, remove all custom `C`, copy labels of the runner under the cursor `T`, unmark all `U` |
+| Runners | self-hosted runners: online or offline, busy or idle, OS and labels; state filter `f`; a busy runner shows its job, `v` goes to its run; registration token `n`, removal token `N`; labels `L`; mark `m`, then add `+`, remove `-`, remove all custom `C`, copy labels of the runner under the cursor `T`, unmark all `U` |
 
 The reading pane of a run shows the runner (and runner group) of each job, or the
 labels a job waits for while no runner has taken it.
@@ -101,6 +101,19 @@ GitHub does not say which job a runner is working on. For the selected busy runn
 the app reads the runs in progress and their jobs (at most 20 runs, one call each,
 stopping at the match). This waits, like automatic refreshing, while the hourly call
 budget is used up or GitHub's rate limit is low.
+
+`n` gets a new registration token, also when no runner is listed; `N` gets a removal
+token. Each asks first, as GitHub makes a new token every time; no token is fetched
+automatically or on refresh. Both need admin access to the repository. The dialog
+shows the expiry time (one hour) and the command for Linux and macOS
+(`./config.sh --url https://github.com/OWNER/REPO --token …`, or
+`./config.sh remove --token …`) and for Windows (`config.cmd`). The URL uses the
+repository's host, so it works with GitHub Enterprise. The token stays hidden until
+`s` shows it. `t` copies the token, `c` the command and `w` the Windows command,
+through the terminal (OSC 52); in tmux this needs `set -g set-clipboard on`. Where
+the terminal does not allow it, start with `--no-mouse` and select the text after `s`.
+The token is not saved or logged, and is forgotten when the dialog closes or the
+repository changes. Tokens for organization runners are not offered.
 
 #### Runner labels
 
@@ -262,8 +275,9 @@ Staged edits live only while the program runs.
 Native subcommands (`gh issue`, `gh pr`, `gh label`, `gh run`, `gh workflow`) are used
 where they fit. `gh api` is used for editing titles, bodies, assignees and labels (some `gh` releases
 fail on `edit` because of GitHub's retired classic projects, and `gh label` does not
-escape names such as `kind/bug`), and for browsing files and committing without a
-local clone.
+escape names such as `kind/bug`), for browsing files and committing without a
+local clone, and for runners and runner tokens (`POST actions/runners/registration-token`
+and `remove-token`, only after you confirm).
 
 Set `ISSUES_BOARD_GH` to use a different `gh` executable.
 
