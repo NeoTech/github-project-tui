@@ -285,6 +285,8 @@ impl App {
                 app.settle(LabelSetup::Declined);
                 app.say(Tone::Info, "No labels created; not asked again");
             })),
+            scroll: 0,
+            unseen: None,
         });
         true
     }

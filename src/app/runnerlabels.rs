@@ -99,11 +99,12 @@ impl Change {
     }
 }
 
-/// The custom labels of a runner, the only ones that can be changed.
+/// The custom labels of a runner, the only ones that can be changed. A label
+/// whose type is missing or unknown is treated as read-only, never removed.
 pub fn custom(labels: &[RunnerLabel]) -> Vec<String> {
     labels
         .iter()
-        .filter(|l| l.kind != "read-only")
+        .filter(|l| l.kind == "custom" && !l.name.is_empty())
         .map(|l| l.name.clone())
         .collect()
 }
@@ -111,7 +112,7 @@ pub fn custom(labels: &[RunnerLabel]) -> Vec<String> {
 fn read_only(labels: &[RunnerLabel]) -> Vec<String> {
     labels
         .iter()
-        .filter(|l| l.kind == "read-only")
+        .filter(|l| l.kind != "custom")
         .map(|l| l.name.clone())
         .collect()
 }
@@ -275,10 +276,18 @@ pub fn apply(
     out
 }
 
-/// The result of each runner, as text, and whether all went well.
+/// The result of each runner, as text, and whether all went well. Failed and
+/// skipped runners come first, so that a long report shows them at once.
 pub fn report(outcomes: &[Outcome]) -> (String, bool) {
     let mut lines = Vec::new();
-    for o in outcomes {
+    let mut order: Vec<&Outcome> = outcomes.iter().collect();
+    order.sort_by_key(|o| (o.error.is_none(), o.skipped.is_none()));
+    let ok = outcomes.iter().all(Outcome::ok);
+    if !ok {
+        lines.push("Nothing is retried. The runners have been read again.".into());
+        lines.push(String::new());
+    }
+    for o in order {
         let done = o.done.join("; ");
         lines.push(match (&o.error, &o.skipped) {
             (Some(e), _) if done.is_empty() => format!("✗ {}: failed: {e}", o.name),
@@ -286,11 +295,6 @@ pub fn report(outcomes: &[Outcome]) -> (String, bool) {
             (None, Some(why)) => format!("– {}: {why}", o.name),
             (None, None) => format!("✓ {}: {done}", o.name),
         });
-    }
-    let ok = outcomes.iter().all(Outcome::ok);
-    if !ok {
-        lines.push(String::new());
-        lines.push("Nothing is retried. The runners have been read again.".into());
     }
     (lines.join("\n"), ok)
 }
@@ -334,13 +338,23 @@ fn known(runners: &[&Runner]) -> Vec<String> {
 }
 
 impl App {
-    /// The marked runners among those loaded, in list order.
+    /// The marked runners that the list shows, in list order. A marked runner
+    /// that the state filter or `/` hides, or that is gone, is left out of every
+    /// change: only what can be seen is changed.
     pub fn marked_runners(&self) -> Vec<&Runner> {
         let marked = &self.runner_labels.marked;
-        self.runners
-            .iter()
+        self.visible(Section::Runners)
+            .into_iter()
+            .map(|i| &self.runners[i])
             .filter(|r| marked.contains(&r.id))
             .collect()
+    }
+
+    /// Marked runners that are loaded but hidden by a filter.
+    pub fn hidden_marks(&self) -> usize {
+        let marked = &self.runner_labels.marked;
+        let loaded = self.runners.iter().filter(|r| marked.contains(&r.id));
+        loaded.count() - self.marked_runners().len()
     }
 
     pub(super) fn runner_label_commands(&self, list: &mut Vec<(char, &'static str, Cmd)>) {
@@ -415,7 +429,9 @@ impl App {
         if !self.runner_labels.marked.remove(&id) {
             self.runner_labels.marked.insert(id);
         }
-        self.step(1);
+        // The list cursor moves whichever pane has focus, so that `m m m` marks
+        // three runners and does not toggle one.
+        self.select(1);
     }
 
     /// Reads the runner's labels afresh, then offers them in a picker.
@@ -440,14 +456,24 @@ impl App {
         let r = r.clone();
         let locked = read_only(&r.labels);
         let before = custom(&r.labels);
+        // This runner's own spelling comes first, so that a label another runner
+        // writes in other case is not shown unchecked (and then removed).
         let mut names = locked.clone();
+        names.extend(before.iter().cloned());
+        for n in known(&self.runners.iter().collect::<Vec<_>>()) {
+            if !contains(&names, &n) {
+                names.push(n);
+            }
+        }
         let fixed = locked.clone();
-        names.extend(known(&self.runners.iter().collect::<Vec<_>>()));
         let items = names.iter().map(|n| PickItem::plain(n)).collect();
         let title = format!("Labels of runner {}", r.name);
         let current = before.clone();
         let picker = Picker::new(title, items, true, &current, move |app, chosen, modal| {
-            let chosen: Vec<String> = chosen.into_iter().filter(|n| !locked.contains(n)).collect();
+            let chosen: Vec<String> = chosen
+                .into_iter()
+                .filter(|n| !contains(&locked, n))
+                .collect();
             let change = edit_plan(&r, &before, &chosen);
             app.close(modal);
             if change.is_empty() {
@@ -821,6 +847,8 @@ mod tests {
         assert!(!ok);
         assert!(text.contains("✗ runner-2: failed: HTTP 422"));
         assert!(text.contains("✓ runner-3: added new; removed old"));
+        // The failure is listed before the runners that went well.
+        assert!(text.find("✗ runner-2").unwrap() < text.find("✓ runner-1").unwrap());
     }
 
     #[test]
@@ -980,5 +1008,120 @@ mod tests {
             .map(|&i| p.items[i].value.as_str())
             .collect();
         assert_eq!(checked, ["self-hosted", "gpu", "big"]);
+    }
+
+    #[test]
+    fn a_label_of_unknown_type_is_never_removed() {
+        let mut r = runner(1, &["gpu"]);
+        r.labels.push(label("odd", ""));
+        assert_eq!(custom(&r.labels), names(&["gpu"]));
+        assert!(clear_plan(&[&r])[0].remove == names(&["gpu"]));
+        assert!(template_plan(&[], &[&r], true)[0].remove == names(&["gpu"]));
+    }
+
+    #[test]
+    fn a_dot_label_is_not_sent_as_a_path() {
+        let gh = crate::gh::Gh::fake("/nonexistent/gh-must-not-run");
+        for name in ["", ".", ".."] {
+            let e = gh.remove(7, name).unwrap_err().to_string();
+            assert!(e.contains("cannot be removed"), "{e}");
+        }
+    }
+
+    #[test]
+    fn a_label_in_other_case_stays_checked() {
+        let mut app = app();
+        app.runners = vec![runner(1, &["GPU"]), runner(2, &["gpu"])];
+        let fresh = app.runners[1].labels.clone();
+        app.open_runner_labels(2, fresh);
+        let ModalKind::Picker(p) = &app.modals.last().unwrap().kind else {
+            panic!("expected the picker");
+        };
+        let values: Vec<&str> = p.items.iter().map(|i| i.value.as_str()).collect();
+        assert_eq!(values, ["self-hosted", "Linux", "gpu"]);
+        assert!(p.checked.contains(&2));
+        // Applying unchanged sends nothing and asks nothing.
+        press(&mut app, KeyCode::Enter);
+        assert!(app.modals.is_empty());
+        assert_eq!(app.busy, 0);
+    }
+
+    #[test]
+    fn marking_moves_down_the_list_from_the_reading_pane() {
+        let mut app = app();
+        app.focus = crate::app::Focus::Detail;
+        press(&mut app, KeyCode::Char('m'));
+        press(&mut app, KeyCode::Char('m'));
+        assert_eq!(app.runner_labels.marked, BTreeSet::from([1, 2]));
+    }
+
+    #[test]
+    fn hidden_marks_are_left_out() {
+        let mut app = app();
+        app.runners[2].status = "offline".into();
+        press(&mut app, KeyCode::Char('m'));
+        press(&mut app, KeyCode::Char('m'));
+        press(&mut app, KeyCode::Char('m'));
+        assert_eq!(app.marked_runners().len(), 3);
+        // Only online runners are shown now: runner 3 keeps its mark but is not changed.
+        press(&mut app, KeyCode::Char('f'));
+        let ids: Vec<u64> = app.marked_runners().iter().map(|r| r.id).collect();
+        assert_eq!(ids, [1, 2]);
+        assert_eq!(app.hidden_marks(), 1);
+        press(&mut app, KeyCode::Char('C'));
+        let text = confirm_text(&app);
+        assert!(text.contains("Labels of 2 runner(s)"), "{text}");
+        assert!(!text.contains("runner-3"), "{text}");
+        // A runner that is gone is left out as well.
+        app.runners.remove(1);
+        assert_eq!(app.marked_runners().len(), 1);
+    }
+
+    #[test]
+    fn a_long_confirmation_scrolls_and_waits_until_read() {
+        use ratatui::{Terminal, backend::TestBackend};
+        let mut app = app();
+        app.runners = (1..=40).map(|i| runner(i, &[&format!("l{i}")])).collect();
+        for _ in 0..40 {
+            press(&mut app, KeyCode::Char('m'));
+        }
+        press(&mut app, KeyCode::Char('C'));
+        let mut terminal = Terminal::new(TestBackend::new(60, 16)).unwrap();
+        let screen = |t: &Terminal<TestBackend>| -> String {
+            t.backend()
+                .buffer()
+                .content()
+                .iter()
+                .map(|c| c.symbol())
+                .collect()
+        };
+        terminal.draw(|f| crate::ui::draw(f, &mut app, 0)).unwrap();
+        let first = screen(&terminal);
+        assert!(first.contains("more line(s)"), "{first}");
+        assert!(first.contains(" y ") && first.contains(" no"));
+        // `y` writes nothing while lines are unseen.
+        press(&mut app, KeyCode::Char('y'));
+        assert_eq!(app.busy, 0);
+        assert!(matches!(
+            app.modals.last().map(|m| &m.kind),
+            Some(ModalKind::Confirm { .. })
+        ));
+        // Scrolling down shows the last runner and the call count.
+        for _ in 0..20 {
+            press(&mut app, KeyCode::PageDown);
+            terminal.draw(|f| crate::ui::draw(f, &mut app, 0)).unwrap();
+        }
+        let last = screen(&terminal);
+        assert!(last.contains("40 call(s)"), "{last}");
+        // Scrolling back up does not take the agreement away; `n` sends nothing.
+        press(&mut app, KeyCode::Home);
+        terminal.draw(|f| crate::ui::draw(f, &mut app, 0)).unwrap();
+        let Some(ModalKind::Confirm { unseen, .. }) = app.modals.last().map(|m| &m.kind) else {
+            panic!("expected the confirmation");
+        };
+        assert_eq!(*unseen, Some(0));
+        press(&mut app, KeyCode::Char('n'));
+        assert!(app.modals.is_empty());
+        assert_eq!(app.busy, 0);
     }
 }

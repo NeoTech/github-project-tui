@@ -436,6 +436,8 @@ impl App {
             text: text.into(),
             on_yes,
             on_no: None,
+            scroll: 0,
+            unseen: None,
         });
     }
 

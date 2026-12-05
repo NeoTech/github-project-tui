@@ -68,6 +68,11 @@ impl LabelWriter for Gh {
     }
 
     fn remove(&self, runner: u64, name: &str) -> Result<()> {
+        // `labels/`, `labels/.` or `labels/..` could reach another endpoint
+        // (all labels, or the runner itself) once the path is normalised.
+        if name.trim_matches('.').is_empty() {
+            anyhow::bail!("the label name {name:?} cannot be removed on its own");
+        }
         self.api("DELETE", &label_path(runner, name), None)
             .map(drop)
     }

@@ -286,7 +286,7 @@ impl App {
         }
     }
 
-    fn select(&mut self, delta: isize) {
+    pub(super) fn select(&mut self, delta: isize) {
         let len = self.visible(self.section).len();
         let pane = self.pane_mut();
         let now = pane.selected.min(len.saturating_sub(1)) as isize;
@@ -417,7 +417,23 @@ impl App {
                 KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') => return,
                 _ => {}
             },
-            ModalKind::Confirm { on_yes, on_no, .. } => match key.code {
+            ModalKind::Confirm {
+                on_yes,
+                on_no,
+                scroll,
+                unseen,
+                ..
+            } => match key.code {
+                KeyCode::Down | KeyCode::Char('j') => *scroll = scroll.saturating_add(1),
+                KeyCode::Up | KeyCode::Char('k') => *scroll = scroll.saturating_sub(1),
+                KeyCode::PageDown | KeyCode::Char(' ') => *scroll = scroll.saturating_add(10),
+                KeyCode::PageUp => *scroll = scroll.saturating_sub(10),
+                KeyCode::End => *scroll = u16::MAX,
+                KeyCode::Home => *scroll = 0,
+                // Nothing is agreed to unseen: `y` first shows the rest.
+                KeyCode::Char('y') | KeyCode::Char('Y') if unseen.is_some_and(|n| n > 0) => {
+                    self.say(Tone::Info, "Scroll to the end first (↓ / PgDn), then y");
+                }
                 // Enter is deliberately not accepted: it is too easy to press twice.
                 KeyCode::Char('y') | KeyCode::Char('Y') => {
                     let yes = on_yes.clone();

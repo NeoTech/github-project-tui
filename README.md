@@ -134,7 +134,10 @@ not involved.
 `L` reads the runner's labels first and then sends only what you changed, so a label
 someone else added meanwhile stays. A change of several runners, and any change that
 removes a label, first shows each runner with the labels to add and remove and is
-written only after `y`. Workflows choose runners by label (`runs-on`): a job that asks
+written only after `y`. A long list scrolls (`↓`, `PgDn`); `y` works only once its end
+has been shown. A change applies to the marked runners the list shows: marks hidden by
+the state filter or `/` are left out, and the list title counts them (`+1 hidden`).
+Workflows choose runners by label (`runs-on`): a job that asks
 for a removed label waits in the queue until a runner with that label is online.
 
 Runners are written one at a time, and new labels are added before old ones are

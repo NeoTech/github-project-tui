@@ -194,6 +194,10 @@ fn list_title(app: &App) -> String {
             if marked > 0 {
                 title.push_str(&format!(" · {marked} marked"));
             }
+            let hidden = app.hidden_marks();
+            if hidden > 0 {
+                title.push_str(&format!(" +{hidden} hidden"));
+            }
         }
         Section::Runs => {
             if let Some((_, name)) = &app.run_filter {

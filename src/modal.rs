@@ -32,6 +32,10 @@ pub enum ModalKind {
         on_yes: Yes,
         /// Called on `n`; without it `n` only closes. `Esc` always only closes.
         on_no: Option<Yes>,
+        /// Lines scrolled past; drawing keeps it in range.
+        scroll: u16,
+        /// Lines not shown yet, once drawn. `y` waits until all have been seen.
+        unseen: Option<u16>,
     },
     Message {
         title: String,
