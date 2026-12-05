@@ -252,16 +252,15 @@ impl App {
             return Some(why);
         }
         let reserve = self.settings.reserve_percent;
-        let low = |(left, limit): (u64, u64)| limit > 0 && left * 100 < limit * reserve;
-        if self
-            .quota
-            .as_ref()
-            .is_some_and(|q| low(q.core) || low(q.graphql))
-        {
-            return Some(format!("less than {reserve}% of GitHub's quota is left"));
-        }
-        None
+        self.quota.as_ref().and_then(|q| quota_low(q, reserve))
     }
+}
+
+/// Why less of GitHub's quota is left than the `reserve` share, if that is so.
+pub fn quota_low(quota: &Quota, reserve: u64) -> Option<String> {
+    let low = |(left, limit): (u64, u64)| limit > 0 && left * 100 < limit * reserve;
+    (low(quota.core) || low(quota.graphql))
+        .then(|| format!("less than {reserve}% of GitHub's quota is left"))
 }
 
 #[cfg(test)]

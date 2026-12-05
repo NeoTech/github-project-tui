@@ -657,6 +657,7 @@ impl App {
         let generation = entry.generation;
         let wanted = key.clone();
         let default_branch = self.repo.default_branch.clone();
+        let reserve = self.settings.reserve_percent;
         self.rendered = None;
         self.spawn(
             move |gh| {
@@ -668,7 +669,17 @@ impl App {
                     Key::Log(id, failed) => Data::Text(gh.run_log(*id, *failed)?),
                     Key::Workflow(path) => Data::Text(gh.file(path, &default_branch)?.text),
                     Key::Blob { sha, .. } => Data::Text(gh.blob_text(sha)?),
-                    Key::RunnerJob(id) => Data::RunnerJob(gh.runner_job(*id)?.map(Box::new)),
+                    Key::RunnerJob(id) => {
+                        // Nothing else may have read the quota yet, and the search can
+                        // take many calls. GitHub does not count this question.
+                        if reserve > 0
+                            && let Ok(quota) = gh.quota()
+                            && let Some(why) = preferences::quota_low(&quota, reserve)
+                        {
+                            anyhow::bail!("Not looking for the job now: {why}.");
+                        }
+                        Data::RunnerJob(gh.runner_job(*id)?.map(Box::new))
+                    }
                 })
             },
             move |app, result| {

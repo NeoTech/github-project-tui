@@ -40,9 +40,10 @@ impl App {
         self.reselect(Section::Runners, keep);
     }
 
-    /// The job of the selected runner, once it has been found.
+    /// The job of the selected runner, once it has been found. A job found before
+    /// a refresh showed the runner idle or offline no longer counts.
     pub fn runner_job(&self) -> Option<&crate::gh::RunnerJob> {
-        let runner = self.runner()?;
+        let runner = self.runner().filter(|r| r.working())?;
         match &self.details.get(&Key::RunnerJob(runner.id))?.data {
             Some(Data::RunnerJob(Some(found))) => Some(found),
             _ => None,
@@ -179,6 +180,18 @@ mod tests {
         assert_eq!(app.focus, Focus::Detail);
         assert_eq!(app.run().map(|r| r.database_id), Some(77));
         assert_eq!(app.current_key(), Some(Key::Run(77)));
+    }
+
+    #[test]
+    fn a_job_found_before_the_runner_went_idle_is_not_offered() {
+        let mut app = app();
+        found(&mut app, 1);
+        // A refresh shows the runner idle; the job found earlier stays cached.
+        app.runners[0].busy = false;
+        assert!(app.runner_job().is_none());
+        assert!(!app.commands().iter().any(|c| c.2 == Cmd::GoToRun));
+        press(&mut app, KeyCode::Char('v'));
+        assert_eq!(app.section, Section::Runners);
     }
 
     #[test]
