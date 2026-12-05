@@ -1,7 +1,7 @@
 # Fix, merge and release
 
-Do each stage only when the user asked for it. A request for a PR is not a
-request to merge, and a request to merge is not a request to release.
+`AGENTS.md` defines the pipeline. Asking to work issues runs all of it. A
+request for only a PR, or only a merge, stops there.
 
 ## Fix
 
@@ -38,8 +38,8 @@ request to merge, and a request to merge is not a request to release.
 
 ## Review and merge
 
-Have the diff reviewed by a reader who did not write it, if the user asked for
-a review. Then merge with a merge commit and check the result:
+A new agent that did not write the diff reviews it (`AGENTS.md`, "Review").
+Then merge with a merge commit and check the result:
 
 ```bash
 gh pr merge <PR> --merge
@@ -50,7 +50,8 @@ gh issue view <N> --json state
 ## Release
 
 1. On `main`, set `version` in `Cargo.toml`; `cargo build` updates `Cargo.lock`.
-   New features raise the minor number, fixes the patch number. Ask if unsure.
+   Each issue's PR is a minor release. A fix for a regression in a release is a
+   patch release.
 2. Run the four checks above.
 3. Commit only those two files as `Release X.Y.Z: <summary>`, push, and wait
    for CI on `main` to pass.
