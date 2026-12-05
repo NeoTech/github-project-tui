@@ -10,8 +10,8 @@ use unicode_width::UnicodeWidthChar;
 use crate::app::{App, StatsPage, StatsState, Target};
 use crate::gh::Run;
 use crate::stats::{
-    Audience, Column, DAY, Item, Live, Order, Readiness, STALE_DAYS, Severity, Spread, State, View,
-    epoch, now,
+    Audience, Column, DAY, Item, Live, Order, PAUSED, Readiness, STALE_DAYS, Severity, Spread,
+    State, View, epoch, now, rank_name,
 };
 
 use super::detail::wrap;
@@ -83,13 +83,28 @@ fn bar(value: usize, max: usize, width: usize) -> String {
     format!("{}{}", "█".repeat(filled), " ".repeat(width - filled))
 }
 
+/// Colour of a rank, as given by [`Item::rank`].
 fn priority_color(p: Option<u8>) -> Color {
     match p {
         Some(0 | 1) => Color::Red,
         Some(2) => Color::LightRed,
         Some(3 | 4) => Color::Yellow,
+        Some(PAUSED) => Color::Magenta,
         Some(_) => Color::Blue,
         None => Color::DarkGray,
+    }
+}
+
+/// Every rank, most urgent first, then none.
+fn ranks() -> impl Iterator<Item = Option<u8>> {
+    (0..=9).chain([PAUSED]).map(Some).chain([None])
+}
+
+fn rank_label(p: Option<u8>, paused: &str) -> String {
+    match p {
+        Some(PAUSED) => format!("P? {paused}"),
+        Some(p) => rank_name(p),
+        None => "none".into(),
     }
 }
 
@@ -107,11 +122,11 @@ fn spread_line(name: &str, s: Spread) -> Line<'static> {
 
 /// One line naming an item.
 fn entry(i: &Item, view: &View, width: usize) -> Line<'static> {
-    let p = i.priority();
+    let p = i.rank();
     let head = format!(
         "{} {:<3}#{:<6}",
         if i.pull { "PR " } else { "Iss" },
-        p.map(|p| format!("P{p}")).unwrap_or_default(),
+        p.map(rank_name).unwrap_or_default(),
         i.number
     );
     let tail = format!(
@@ -132,7 +147,7 @@ fn entry(i: &Item, view: &View, width: usize) -> Line<'static> {
 fn listing(out: &mut Lines, title: &str, mut items: Vec<&Item>, view: &View, width: usize) {
     out.push(Line::default());
     out.push(heading(format!("{title} ({})", items.len())));
-    items.sort_by_key(|i| (i.priority().unwrap_or(u8::MAX), i.created));
+    items.sort_by_key(|i| (i.rank().unwrap_or(u8::MAX), i.created));
     for i in items.iter().take(15) {
         out.push(entry(i, view, width));
     }
@@ -289,20 +304,16 @@ fn distribution(view: &View, width: usize) -> Lines {
     let open = |p: Option<u8>| {
         view.items
             .iter()
-            .filter(|i| i.state == State::Open && i.priority() == p)
+            .filter(|i| i.state == State::Open && i.rank() == p)
             .count()
     };
-    let counts: Vec<(Option<u8>, usize)> = (0..=8)
-        .map(Some)
-        .chain([None])
-        .map(|p| (p, open(p)))
-        .collect();
+    let counts: Vec<(Option<u8>, usize)> = ranks().map(|p| (p, open(p))).collect();
     let max = counts.iter().map(|c| c.1).max().unwrap_or(0);
     for (p, n) in counts {
-        if p == Some(0) && n == 0 {
+        if matches!(p, Some(0 | 9 | PAUSED)) && n == 0 {
             continue;
         }
-        let name = p.map(|p| format!("P{p}")).unwrap_or_else(|| "none".into());
+        let name = rank_label(p, "paused");
         out.push(Line::from(vec![
             Span::raw(fit(&name, 13)),
             Span::raw(format!("{n:>5}  ")),
@@ -437,8 +448,8 @@ fn board(state: &StatsState, view: &View, width: usize) -> (Lines, Option<usize>
                     (String::new(), dim()),
                 ],
                 Some(i) => {
-                    let p = i.priority();
-                    let tag = p.map(|p| format!("P{p} ")).unwrap_or_default();
+                    let p = i.rank();
+                    let tag = p.map(|p| format!("{} ", rank_name(p))).unwrap_or_default();
                     let kind = if i.pull { "PR" } else { "#" };
                     let who = i.assignees.first().unwrap_or(&i.author);
                     let age = duration(Some(view.now - i.closed.unwrap_or(i.created)));
@@ -479,15 +490,15 @@ fn priorities(view: &View, width: usize) -> Lines {
     }
     header.push_str(&format!("{:>10}", "Age(med)"));
     let mut out = vec![heading(header)];
-    for p in (0..=8).map(Some).chain([None]) {
+    for p in ranks() {
         let of: Vec<&Item> = view
             .items
             .iter()
             .copied()
-            .filter(|i| i.priority() == p)
+            .filter(|i| i.rank() == p)
             .collect();
         let cells = Column::ALL.map(|c| of.iter().filter(|i| view.column(i) == Some(c)).count());
-        if p == Some(0) && cells.iter().all(|&n| n == 0) {
+        if matches!(p, Some(0 | 9 | PAUSED)) && cells.iter().all(|&n| n == 0) {
             continue;
         }
         let age = crate::stats::spread(
@@ -495,7 +506,7 @@ fn priorities(view: &View, width: usize) -> Lines {
                 .filter(|i| i.state == State::Open)
                 .map(|i| view.now - i.created),
         );
-        let name = p.map(|p| format!("P{p}")).unwrap_or_else(|| "none".into());
+        let name = rank_label(p, "");
         let mut spans = vec![Span::styled(
             fit(&name, 9),
             Style::default().fg(priority_color(p)),
@@ -510,9 +521,9 @@ fn priorities(view: &View, width: usize) -> Lines {
     out.push(note(
         "Counts include issues and pull requests; Done covers the period.",
     ));
-    if view.items.iter().all(|i| i.priority().is_none()) {
+    if view.items.iter().all(|i| i.rank().is_none()) {
         out.push(note(
-            "No priority labels found. Labels such as P1 or priority: p2 are recognised.",
+            "No priority labels found. Labels such as P1, priority: p2 or P? (paused) are recognised.",
         ));
     }
     let urgent = view
@@ -749,10 +760,10 @@ impl Page {
     }
 
     fn pull(&mut self, i: &Item, detail: String, width: usize, order: Order) {
-        let p = i.priority();
+        let p = i.rank();
         let head = format!(
             "{:<3}#{:<6}",
-            p.map(|p| format!("P{p}")).unwrap_or_default(),
+            p.map(rank_name).unwrap_or_default(),
             i.number
         );
         let mut tail = format!("  {} · {detail}", clean(&i.author));

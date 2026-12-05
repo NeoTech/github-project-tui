@@ -138,7 +138,7 @@ impl Order {
     }
 
     pub fn sort(self, items: &mut [&Item]) {
-        let urgency = |i: &Item| (i.priority().unwrap_or(u8::MAX), i.created);
+        let urgency = |i: &Item| (i.rank().unwrap_or(u8::MAX), i.created);
         match self {
             Order::Priority => items.sort_by_key(|i| urgency(i)),
             Order::Oldest => items.sort_by_key(|i| i.created),
@@ -227,17 +227,55 @@ impl Item {
         }
     }
 
-    /// The most urgent priority among the labels, 0 to 8.
+    /// The most urgent priority among the labels, 0 to 9.
     pub fn priority(&self) -> Option<u8> {
         self.labels.iter().filter_map(|l| priority_of(l)).min()
     }
 
-    fn blocked(&self) -> bool {
-        self.labels.iter().any(|l| {
-            let l = l.to_lowercase();
-            l.contains("blocked") || l.contains("on hold") || l.contains("on-hold")
-        })
+    /// The priority, or [`PAUSED`] for an item with only a `P?` label. For ordering
+    /// and display; a paused item has no real priority and stays in triage.
+    pub fn rank(&self) -> Option<u8> {
+        self.priority()
+            .or_else(|| self.labels.iter().any(|l| is_paused(l)).then_some(PAUSED))
     }
+
+    fn blocked(&self) -> bool {
+        self.labels.iter().any(|l| is_blocked(l))
+    }
+}
+
+/// The rank of a paused item: after every real priority, before none.
+pub const PAUSED: u8 = 10;
+
+/// Names a rank: `P1`, or `P?` for a paused item.
+pub fn rank_name(rank: u8) -> String {
+    if rank == PAUSED {
+        "P?".into()
+    } else {
+        format!("P{rank}")
+    }
+}
+
+/// A label that puts an item on the Blocked column.
+pub fn is_blocked(label: &str) -> bool {
+    let l = label.to_lowercase();
+    l.contains("blocked") || l.contains("on hold") || l.contains("on-hold")
+}
+
+/// Reads the paused priority `P?`, also as `priority: p?`, `prio/P?` or `priority-?`.
+pub fn is_paused(label: &str) -> bool {
+    let mut after_keyword = false;
+    for word in label
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '?')
+        .filter(|w| !w.is_empty())
+    {
+        let word = word.to_ascii_lowercase();
+        if word == "p?" || (after_keyword && word == "?") {
+            return true;
+        }
+        after_keyword = word == "priority" || word == "prio";
+    }
+    false
 }
 
 /// Reads `P1`, `priority: p2`, `prio/P3`, `priority-1` and similar.
@@ -253,7 +291,7 @@ pub fn priority_of(label: &str) -> Option<u8> {
             _ if after_keyword => &word,
             _ => "",
         };
-        if let [d @ b'0'..=b'8'] = digit.as_bytes() {
+        if let [d @ b'0'..=b'9'] = digit.as_bytes() {
             return Some(d - b'0');
         }
         after_keyword = word == "priority" || word == "prio";
@@ -908,12 +946,14 @@ mod tests {
             ("P1", 1),
             ("priority: p2", 2),
             ("prio/P8", 8),
+            ("P9", 9),
+            ("priority-9", 9),
             ("p3-high", 3),
         ] {
             assert_eq!(priority_of(label), Some(p), "{label}");
         }
         for label in [
-            "P9",
+            "P?",
             "P10",
             "mvp1",
             "help",
@@ -924,6 +964,57 @@ mod tests {
         ] {
             assert_eq!(priority_of(label), None, "{label}");
         }
+    }
+
+    #[test]
+    fn reads_paused_labels() {
+        for label in [
+            "P?",
+            "p?",
+            "priority: p?",
+            "prio/P?",
+            "priority-?",
+            "P? paused",
+        ] {
+            assert!(is_paused(label), "{label}");
+        }
+        for label in ["P1", "help?", "what?", "?", "status: ?", "P9"] {
+            assert!(!is_paused(label), "{label}");
+        }
+    }
+
+    #[test]
+    fn a_paused_item_ranks_after_priorities_and_waits_in_triage() {
+        let mut paused = item(1, false, State::Open);
+        paused.labels = vec!["P?".into()];
+        let mut someday = item(2, false, State::Open);
+        someday.labels = vec!["P9".into()];
+        let both = Item {
+            labels: vec!["P?".into(), "P3".into()],
+            ..item(3, false, State::Open)
+        };
+        let none = item(4, false, State::Open);
+        assert_eq!(
+            (
+                paused.priority(),
+                paused.rank(),
+                someday.rank(),
+                both.rank()
+            ),
+            (None, Some(PAUSED), Some(9), Some(3))
+        );
+        let snapshot = Snapshot {
+            items: vec![none, paused, someday, both],
+            ..Default::default()
+        };
+        let view = View::new(&snapshot, &Filter::default(), NOW);
+        let column = |n: u64| view.column(view.items.iter().find(|i| i.number == n).unwrap());
+        assert_eq!(column(1), Some(Column::Triage));
+        assert_eq!(column(2), Some(Column::Backlog));
+        let mut order = view.items.clone();
+        Order::Priority.sort(&mut order);
+        let numbers: Vec<u64> = order.iter().map(|i| i.number).collect();
+        assert_eq!(numbers, [3, 2, 1, 4]);
     }
 
     #[test]

@@ -30,6 +30,8 @@ pub enum ModalKind {
         title: String,
         text: String,
         on_yes: Yes,
+        /// Called on `n`; without it `n` only closes. `Esc` always only closes.
+        on_no: Option<Yes>,
     },
     Message {
         title: String,

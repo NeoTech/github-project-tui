@@ -55,7 +55,9 @@ pub fn draw(f: &mut Frame, app: &mut App) {
                     &mut state,
                 );
             }
-            ModalKind::Confirm { title, text, .. } => {
+            ModalKind::Confirm {
+                title, text, on_no, ..
+            } => {
                 let width = 64.min(f.area().width.saturating_sub(2));
                 let lines = wrap(
                     render::sanitize(text)
@@ -72,6 +74,11 @@ pub fn draw(f: &mut Frame, app: &mut App) {
                     Span::raw(" yes    "),
                     Span::styled(" n ", Style::default().bg(Color::DarkGray).fg(Color::White)),
                     Span::raw(" no"),
+                    Span::raw(if on_no.is_some() {
+                        "    Esc  ask next time"
+                    } else {
+                        ""
+                    }),
                 ]));
                 popup(f, area, frame_block(title, Color::Yellow), all, 0);
             }
