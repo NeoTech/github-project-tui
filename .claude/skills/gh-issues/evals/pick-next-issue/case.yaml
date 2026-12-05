@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: pick-next-issue
+expected_outcome: |
+  Lists open issues with --limit above 30 and --json; checks open pull requests; skips blocked, P?, assigned and dependency-waiting issues; reports issues without a priority as untriaged instead of ranking them last; reads the comments of the recommended issue with --json; makes no writes to GitHub.
