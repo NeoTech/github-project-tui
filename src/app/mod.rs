@@ -7,6 +7,7 @@ pub mod input;
 mod labelsetup;
 mod paging;
 mod preferences;
+mod runners;
 mod statistics;
 mod switcher;
 
@@ -25,6 +26,7 @@ use crate::gh::*;
 use crate::modal::{Modal, ModalKind};
 use crate::settings::Settings;
 use files::FileRow;
+pub use runners::RUNNER_STATES;
 pub use statistics::{Pinned, StatsPage, StatsState, Target};
 
 pub const ISSUE_STATES: &[&str] = &["open", "closed", "all"];
@@ -40,16 +42,18 @@ pub enum Section {
     Workflows,
     Files,
     Labels,
+    Runners,
 }
 
 impl Section {
-    pub const ALL: [Section; 6] = [
+    pub const ALL: [Section; 7] = [
         Section::Issues,
         Section::Pulls,
         Section::Runs,
         Section::Workflows,
         Section::Files,
         Section::Labels,
+        Section::Runners,
     ];
 
     pub fn title(self) -> &'static str {
@@ -60,6 +64,7 @@ impl Section {
             Section::Workflows => "Workflows",
             Section::Files => "Files",
             Section::Labels => "Labels",
+            Section::Runners => "Runners",
         }
     }
 
@@ -104,13 +109,20 @@ pub enum Key {
     Run(u64),
     Log(u64, bool),
     Workflow(String),
-    Blob { path: String, sha: String },
+    Blob {
+        path: String,
+        sha: String,
+    },
+    /// The job a busy runner is working on.
+    RunnerJob(u64),
 }
 
 pub enum Data {
     Issue(Box<Issue>),
     Pull(Box<PullRequest>),
     Run(Box<Run>),
+    /// `None` when no job in progress names the runner.
+    RunnerJob(Option<Box<RunnerJob>>),
     Text(String),
 }
 
@@ -147,16 +159,19 @@ pub struct App {
     pub repo: RepoInfo,
     pub section: Section,
     pub focus: Focus,
-    pub panes: [Pane; 6],
+    pub panes: [Pane; 7],
 
     pub issues: Vec<Issue>,
     pub pulls: Vec<PullRequest>,
     pub runs: Vec<Run>,
     pub workflows: Vec<Workflow>,
     pub labels: Vec<Label>,
+    pub runners: Vec<Runner>,
 
     pub issue_state: usize,
     pub pull_state: usize,
+    /// Index into `RUNNER_STATES`; applied to the loaded runners.
+    pub runner_state: usize,
     pub run_filter: Option<(u64, String)>,
     pub pull_diff: bool,
     pub log_view: LogView,
@@ -224,8 +239,10 @@ impl App {
             runs: Vec::new(),
             workflows: Vec::new(),
             labels: Vec::new(),
+            runners: Vec::new(),
             issue_state: 0,
             pull_state: 0,
+            runner_state: 0,
             run_filter: None,
             pull_diff: false,
             log_view: LogView::Jobs,
@@ -403,6 +420,7 @@ impl App {
             Section::Workflows => {
                 fetch_pages!(workflows, |gh: &Gh, after| gh.workflows_page(after))
             }
+            Section::Runners => fetch_pages!(runners, |gh: &Gh, after| gh.runners_page(after)),
             Section::Labels => fetch!(move |gh| gh.labels(), |a: &mut App, v| a.labels = v),
             Section::Files => {
                 let branch = self.files_ref.clone();
@@ -484,6 +502,7 @@ impl App {
                 format!("{} {}", x.name, x.description.as_deref().unwrap_or(""))
             }
             Section::Files => self.file_rows[i].path.clone(),
+            Section::Runners => runners::row_text(&self.runners[i]),
         }
     }
 
@@ -495,6 +514,7 @@ impl App {
             Section::Workflows => self.workflows.len(),
             Section::Labels => self.labels.len(),
             Section::Files => self.file_rows.len(),
+            Section::Runners => self.runners.len(),
         }
     }
 
@@ -507,7 +527,8 @@ impl App {
             return all.collect();
         }
         all.filter(|&i| {
-            needle.is_empty() || self.row_text(section, i).to_lowercase().contains(&needle)
+            (section != Section::Runners || self.runner_shown(i))
+                && (needle.is_empty() || self.row_text(section, i).to_lowercase().contains(&needle))
         })
         .collect()
     }
@@ -528,6 +549,7 @@ impl App {
             Section::Workflows => self.workflows[i].id.to_string(),
             Section::Labels => self.labels[i].name.clone(),
             Section::Files => self.file_rows[i].path.clone(),
+            Section::Runners => self.runners[i].id.to_string(),
         }
     }
 
@@ -568,6 +590,11 @@ impl App {
             .map(|i| &self.labels[i])
     }
 
+    pub fn runner(&self) -> Option<&Runner> {
+        self.selected_index(Section::Runners)
+            .map(|i| &self.runners[i])
+    }
+
     pub fn file_row(&self) -> Option<&FileRow> {
         self.selected_index(Section::Files)
             .map(|i| &self.file_rows[i])
@@ -604,10 +631,25 @@ impl App {
                 })
             }),
             Section::Labels => None,
+            // Only a busy runner needs a look at GitHub; the rest is in the list.
+            Section::Runners => self
+                .runner()
+                .filter(|r| r.working())
+                .map(|r| Key::RunnerJob(r.id)),
         }
     }
 
     fn fetch_detail(&mut self, key: Key) {
+        if let Key::RunnerJob(_) = key
+            && let Some(why) = self.auto_paused()
+        {
+            // The search may take many calls, so it waits like automatic refreshing.
+            let entry = self.details.entry(key).or_default();
+            entry.stale = false;
+            entry.error = Some(format!("Not looking for the job now: {why}."));
+            self.rendered = None;
+            return;
+        }
         let entry = self.details.entry(key.clone()).or_default();
         entry.loading = true;
         entry.stale = false;
@@ -626,6 +668,7 @@ impl App {
                     Key::Log(id, failed) => Data::Text(gh.run_log(*id, *failed)?),
                     Key::Workflow(path) => Data::Text(gh.file(path, &default_branch)?.text),
                     Key::Blob { sha, .. } => Data::Text(gh.blob_text(sha)?),
+                    Key::RunnerJob(id) => Data::RunnerJob(gh.runner_job(*id)?.map(Box::new)),
                 })
             },
             move |app, result| {

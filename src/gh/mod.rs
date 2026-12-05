@@ -10,6 +10,7 @@ pub mod linked;
 mod locate;
 pub mod models;
 pub mod pages;
+pub mod runners;
 pub mod throttle;
 
 use std::ffi::OsString;
@@ -23,12 +24,13 @@ use serde_json::{Value, json};
 
 pub use accounts::{RepoSummary, Scope};
 pub use models::*;
+pub use runners::{Runner, RunnerJob};
 
 const ISSUE_VIEW: &str =
     "number,title,state,body,url,author,labels,assignees,comments,createdAt,updatedAt";
 const PR_VIEW: &str = "headRefOid,number,title,state,body,url,author,labels,assignees,comments,reviews,isDraft,isCrossRepository,headRefName,baseRefName,updatedAt,reviewDecision,mergeable,statusCheckRollup,files,additions,deletions";
 const RUN_LIST: &str = "databaseId,number,displayTitle,workflowName,status,conclusion,event,headBranch,headSha,createdAt,updatedAt,url";
-const RUN_VIEW: &str = "databaseId,number,displayTitle,workflowName,status,conclusion,event,headBranch,headSha,createdAt,updatedAt,url,jobs";
+const RUN_VIEW: &str = "databaseId,number,displayTitle,workflowName,status,conclusion,event,headBranch,headSha,createdAt,updatedAt,url";
 
 /// Longest log kept in memory; older lines are dropped.
 const MAX_LOG_LINES: usize = 5000;
@@ -549,7 +551,10 @@ impl Gh {
 
     pub fn run_view(&self, id: u64) -> Result<Run> {
         let id = id.to_string();
-        parse(&self.repo_cmd(&["run", "view", &id, "--json", RUN_VIEW], None)?)
+        let mut run: Run = parse(&self.repo_cmd(&["run", "view", &id, "--json", RUN_VIEW], None)?)?;
+        // `gh run view --json jobs` leaves out the runner of each job.
+        run.jobs = self.run_jobs(run.database_id)?;
+        Ok(run)
     }
 
     pub fn run_log(&self, id: u64, failed_only: bool) -> Result<String> {

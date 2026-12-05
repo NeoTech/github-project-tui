@@ -8,7 +8,7 @@ use ratatui::widgets::{Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarStat
 use unicode_width::UnicodeWidthChar;
 
 use crate::app::{App, Data, Focus, Key, Section};
-use crate::gh::{Comment, Issue, Label, PullRequest, Run, User};
+use crate::gh::{Comment, Issue, Job, Label, PullRequest, Run, User};
 use crate::render;
 
 use super::pane_block;
@@ -16,11 +16,11 @@ use super::theme::{ago, clean, label_color, outcome_color, outcome_mark, state_m
 
 type Lines = Vec<Line<'static>>;
 
-fn dim() -> Style {
+pub(super) fn dim() -> Style {
     Style::default().fg(Color::DarkGray)
 }
 
-fn heading(text: impl Into<String>) -> Line<'static> {
+pub(super) fn heading(text: impl Into<String>) -> Line<'static> {
     Line::styled(
         text.into(),
         Style::default()
@@ -29,11 +29,11 @@ fn heading(text: impl Into<String>) -> Line<'static> {
     )
 }
 
-fn title(text: &str) -> Line<'static> {
+pub(super) fn title(text: &str) -> Line<'static> {
     Line::styled(clean(text), Style::default().add_modifier(Modifier::BOLD))
 }
 
-fn field(name: &str, value: impl Into<String>) -> Line<'static> {
+pub(super) fn field(name: &str, value: impl Into<String>) -> Line<'static> {
     Line::from(vec![
         Span::styled(format!("{name:<10}"), dim()),
         Span::raw(value.into()),
@@ -221,6 +221,9 @@ fn run(r: &Run) -> Lines {
                 Style::default().add_modifier(Modifier::BOLD),
             ),
         ]));
+        if let Some(line) = job_runner(job) {
+            out.push(line);
+        }
         for step in &job.steps {
             let outcome = step
                 .conclusion
@@ -235,6 +238,34 @@ fn run(r: &Run) -> Lines {
         }
     }
     out
+}
+
+/// The runner of a job, or the labels a runner needs to take it.
+fn job_runner(job: &Job) -> Option<Line<'static>> {
+    if let Some(name) = &job.runner_name {
+        let group = job
+            .runner_group
+            .as_deref()
+            .map(|g| format!(" (group {})", clean(g)))
+            .unwrap_or_default();
+        return Some(Line::styled(
+            format!("    on runner {}{group}", clean(name)),
+            dim(),
+        ));
+    }
+    if job.status == "completed" {
+        return None;
+    }
+    let wanted = if job.labels.is_empty() {
+        "waiting for a runner".to_string()
+    } else {
+        let labels: Vec<String> = job.labels.iter().map(|l| clean(l)).collect();
+        format!("waiting for a runner with: {}", labels.join(", "))
+    };
+    Some(Line::styled(
+        format!("    {wanted}"),
+        Style::default().fg(Color::Yellow),
+    ))
 }
 
 fn source(path: &str, text: &str) -> Lines {
@@ -325,6 +356,7 @@ fn local(app: &App) -> Lines {
             }
             out
         }
+        Section::Runners => super::runners::detail(app, None),
         _ => Vec::new(),
     }
 }
@@ -333,6 +365,9 @@ fn content(app: &App) -> Lines {
     let Some(key) = app.current_key() else {
         return local(app);
     };
+    if let Key::RunnerJob(_) = key {
+        return super::runners::detail(app, app.details.get(&key));
+    }
     let Some(detail) = app.details.get(&key) else {
         return vec![Line::styled("Loading…", dim())];
     };
@@ -349,6 +384,8 @@ fn content(app: &App) -> Lines {
         Some(Data::Issue(i)) => out.extend(issue(i)),
         Some(Data::Pull(p)) => out.extend(pull(p)),
         Some(Data::Run(r)) => out.extend(run(r)),
+        // Drawn above, with the runner.
+        Some(Data::RunnerJob(_)) => {}
         Some(Data::Text(text)) => match &key {
             _ if text.trim().is_empty() => out.push(Line::styled("Nothing to show.", dim())),
             Key::Diff(_) => out.extend(render::diff(text)),
@@ -427,6 +464,7 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
         Some(Key::Diff(n)) => format!(" Diff of #{n} "),
         Some(Key::Log(_, true)) => " Failed steps log ".into(),
         Some(Key::Log(_, false)) => " Full log ".into(),
+        _ if app.section == Section::Runners => " Runner ".into(),
         _ => " Read ".into(),
     };
     let loading = app
@@ -485,5 +523,42 @@ mod tests {
         );
         let got: Vec<String> = out.iter().map(text).collect();
         assert_eq!(got, ["alpha beta", "gamma", "abcdefghij", "kl"]);
+    }
+
+    #[test]
+    fn a_job_shows_its_runner_or_the_labels_it_waits_for() {
+        let text = |l: Option<Line>| {
+            l.map(|l| {
+                l.spans
+                    .iter()
+                    .map(|s| s.content.to_string())
+                    .collect::<String>()
+            })
+        };
+        let taken = Job {
+            status: "in_progress".into(),
+            runner_name: Some("builder".into()),
+            runner_group: Some("Default".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            text(job_runner(&taken)).as_deref(),
+            Some("    on runner builder (group Default)")
+        );
+        let waiting = Job {
+            status: "queued".into(),
+            labels: vec!["self-hosted".into(), "gpu".into()],
+            ..Default::default()
+        };
+        assert_eq!(
+            text(job_runner(&waiting)).as_deref(),
+            Some("    waiting for a runner with: self-hosted, gpu")
+        );
+        // A job that ended before any runner took it says nothing.
+        let skipped = Job {
+            status: "completed".into(),
+            ..waiting
+        };
+        assert_eq!(text(job_runner(&skipped)), None);
     }
 }

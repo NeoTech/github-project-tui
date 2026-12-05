@@ -425,6 +425,11 @@ impl App {
     fn jump(&mut self, window: u64) {
         let Some(chosen) = self.chosen() else { return };
         self.close(window);
+        self.open_pinned(chosen);
+    }
+
+    /// Shows an item in its section and reads it, keeping it in the list.
+    pub fn open_pinned(&mut self, chosen: Pinned) {
         let section = match &chosen {
             Pinned::Item(i) if i.pull => Section::Pulls,
             Pinned::Item(_) => Section::Issues,

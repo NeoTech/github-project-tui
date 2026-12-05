@@ -433,7 +433,7 @@ Tab / Shift+Tab    switch pane (navigation, list, reading)
 ←→ or h l          pane left or right; open and close folders
 ↑↓ or j k          move, or scroll the reading pane
 PgUp PgDn g G      page, top, bottom
-1 … 6              jump to a section
+1 … 7              jump to a section
 Enter              read the selection, or open its actions
 Space or a         action menu for the selection
 /                  filter the list      Esc  back / clear
@@ -449,6 +449,11 @@ f state filter   M load more   o open in browser
 v jobs / failed log / full log    s cancel    x restart
 X restart failed jobs    b restart with debug logging    D delete
 Workflows: t trigger   e edit   n new   E enable/disable   v runs
+Each job of a run shows its runner, or the labels it waits for
+# Runners
+Self-hosted runners of the repository (needs admin access)
+f all / online / offline   M load more
+A busy runner shows its job; v goes to that run under Action Runs
 # Files
 Enter open folder   e edit   n new   D delete   b branch
 Edits are staged. C commits them to a new branch and opens a PR;

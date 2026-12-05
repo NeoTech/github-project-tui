@@ -33,6 +33,7 @@ pub enum Cmd {
     Dispatch,
     ToggleEnabled,
     ViewRuns,
+    GoToRun,
     ClearRunFilter,
     NewFile,
     Unstage,
@@ -226,6 +227,7 @@ impl App {
                     list.extend([('e', "Edit label", Edit), ('D', "Delete label", Delete)]);
                 }
             }
+            Section::Runners => self.runner_commands(&mut list),
         }
         list.extend([
             ('S', "Statistics window", Statistics),
@@ -271,14 +273,18 @@ impl App {
                 self.filtering = true;
             }
             Cmd::SwitchRepo => self.open_switcher(),
-            Cmd::StateFilter => {
-                if self.section == Section::Issues {
+            Cmd::StateFilter => match self.section {
+                Section::Issues => {
                     self.issue_state = (self.issue_state + 1) % ISSUE_STATES.len();
-                } else {
-                    self.pull_state = (self.pull_state + 1) % PULL_STATES.len();
+                    self.restart(Section::Issues);
                 }
-                self.restart(self.section);
-            }
+                Section::Pulls => {
+                    self.pull_state = (self.pull_state + 1) % PULL_STATES.len();
+                    self.restart(Section::Pulls);
+                }
+                Section::Runners => self.cycle_runner_state(),
+                _ => {}
+            },
             Cmd::LoadMore => {
                 if !self.paging(self.section).has_more() {
                     self.say(Tone::Info, "Everything is loaded");
@@ -359,6 +365,7 @@ impl App {
                 self.section = Section::Runs;
                 self.restart(Section::Runs);
             }
+            Cmd::GoToRun => self.go_to_run(),
             Cmd::ClearRunFilter => {
                 self.run_filter = None;
                 self.restart(Section::Runs);
@@ -571,7 +578,7 @@ impl App {
                 }
                 self.edit_file(&path);
             }
-            Section::Runs => {}
+            Section::Runs | Section::Runners => {}
         }
     }
 
@@ -840,7 +847,7 @@ impl App {
                     self.stage_delete(&path);
                 }
             }
-            Section::Runs | Section::Workflows => {}
+            Section::Runs | Section::Workflows | Section::Runners => {}
         }
     }
 

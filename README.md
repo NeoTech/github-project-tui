@@ -70,7 +70,7 @@ shows help. Narrow terminals show two panes.
 | --- | --- |
 | `Tab`, `←` `→`, `h` `l` | change pane |
 | `↑` `↓`, `j` `k`, `PgUp`, `PgDn`, `g`, `G` | move or scroll |
-| `1`–`6` | Issues, Pull Requests, Action Runs, Workflows, Files, Labels |
+| `1`–`7` | Issues, Pull Requests, Action Runs, Workflows, Files, Labels, Runners |
 | `/` | filter the list |
 | `S` | open the statistics window |
 | `r` / `R` / `q` | refresh / switch repository / quit |
@@ -85,8 +85,24 @@ shows help. Narrow terminals show two panes.
 | Workflows | start with inputs `t`, view runs `v`, edit `e`, new `n`, enable/disable `E` |
 | Files | browse any branch `b`, edit `e`, new `n`, delete `D`, commit and open a PR `C` |
 | Labels | create `n`, edit `e`, delete `D` |
+| Runners | self-hosted runners: online or offline, busy or idle, OS and labels; state filter `f`; a busy runner shows its job, `v` goes to its run |
 
-Issues, pull requests, runs and workflows are loaded 100 at a time. Moving past the end
+The reading pane of a run shows the runner (and runner group) of each job, or the
+labels a job waits for while no runner has taken it.
+
+### Runners
+
+The Runners section lists the repository's own self-hosted runners. GitHub-hosted
+runners are not listed, and neither are runners of an organization. Listing runners
+needs admin access to the repository; without it the section says why, and the
+other sections work as usual. `f` shows all, online or offline runners.
+
+GitHub does not say which job a runner is working on. For the selected busy runner
+the app reads the runs in progress and their jobs (at most 20 runs, one call each,
+stopping at the match). This waits, like automatic refreshing, while the hourly call
+budget is used up or GitHub's rate limit is low.
+
+Issues, pull requests, runs, workflows and runners are loaded 100 at a time. Moving past the end
 of a list loads the next 100 (`M` does the same), until GitHub has no more. `r` reads
 the loaded pages again; changing the state filter or repository starts over. The `/`
 filter searches what has been loaded.

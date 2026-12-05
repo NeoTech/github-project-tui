@@ -2,6 +2,7 @@
 
 mod detail;
 mod dialogs;
+mod runners;
 mod stats;
 mod theme;
 
@@ -12,7 +13,9 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, List, ListItem, ListState, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
-use crate::app::{App, Focus, ISSUE_STATES, LogView, PULL_STATES, Regions, Section, Tone};
+use crate::app::{
+    App, Focus, ISSUE_STATES, LogView, PULL_STATES, RUNNER_STATES, Regions, Section, Tone,
+};
 use theme::{ago, clean, label_color, outcome_mark, state_mark};
 
 const SPINNER: [&str; 4] = ["|", "/", "-", "\\"];
@@ -184,6 +187,7 @@ fn list_title(app: &App) -> String {
     match app.section {
         Section::Issues => title.push_str(&format!(" · {}", ISSUE_STATES[app.issue_state])),
         Section::Pulls => title.push_str(&format!(" · {}", PULL_STATES[app.pull_state])),
+        Section::Runners => title.push_str(&format!(" · {}", RUNNER_STATES[app.runner_state])),
         Section::Runs => {
             if let Some((_, name)) = &app.run_filter {
                 title.push_str(&format!(" · {}", clean(name)));
@@ -315,6 +319,7 @@ fn row(app: &App, i: usize) -> Line<'static> {
             }
             Line::from(spans)
         }
+        Section::Runners => runners::row(&app.runners[i]),
     }
 }
 
@@ -343,6 +348,7 @@ fn draw_list(f: &mut Frame, app: &mut App, area: Rect) {
                 },
                 Color::DarkGray,
             ),
+            None if app.section == Section::Runners => (runners::empty_text(app), Color::DarkGray),
             None => (
                 "Nothing here. Press a for actions.".to_string(),
                 Color::DarkGray,

@@ -145,7 +145,7 @@ fn connection<T: DeserializeOwned>(mut reply: Value) -> Result<Page<T>> {
 }
 
 /// A run as the REST API describes it.
-fn run_of(v: &Value, names: &HashMap<u64, String>) -> Run {
+pub(super) fn run_of(v: &Value, names: &HashMap<u64, String>) -> Run {
     let text = |field: &str| v[field].as_str().unwrap_or_default().to_string();
     let workflow = v["workflow_id"].as_u64().and_then(|id| names.get(&id));
     Run {
@@ -166,7 +166,11 @@ fn run_of(v: &Value, names: &HashMap<u64, String>) -> Run {
 }
 
 /// Reads a numbered page: the array in `field`, and the number of the page after it.
-fn numbered(reply: &mut Value, field: &str, number: usize) -> Result<(Vec<Value>, Option<String>)> {
+pub(super) fn numbered(
+    reply: &mut Value,
+    field: &str,
+    number: usize,
+) -> Result<(Vec<Value>, Option<String>)> {
     let total = reply["total_count"].as_u64().unwrap_or(0);
     let Value::Array(items) = reply[field].take() else {
         anyhow::bail!("unexpected reply from GitHub");
@@ -175,7 +179,7 @@ fn numbered(reply: &mut Value, field: &str, number: usize) -> Result<(Vec<Value>
     Ok((items, more.then(|| (number + 1).to_string())))
 }
 
-fn page_number(after: Option<&str>) -> usize {
+pub(super) fn page_number(after: Option<&str>) -> usize {
     after.and_then(|n| n.parse().ok()).unwrap_or(1)
 }
 

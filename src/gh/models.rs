@@ -130,6 +130,15 @@ pub struct Job {
     pub conclusion: Option<String>,
     pub database_id: u64,
     pub steps: Vec<Step>,
+    /// The fields below come from the REST API only.
+    pub run_id: u64,
+    pub started_at: Option<String>,
+    /// Labels a runner must have to take the job.
+    pub labels: Vec<String>,
+    /// `None` until a runner has taken the job.
+    pub runner_id: Option<u64>,
+    pub runner_name: Option<String>,
+    pub runner_group: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
