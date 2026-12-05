@@ -1,8 +1,10 @@
 //! Application state and background loading.
 
+mod autolabel;
 pub mod commands;
 pub mod files;
 pub mod input;
+mod labelsetup;
 mod paging;
 mod preferences;
 mod statistics;
@@ -167,6 +169,14 @@ pub struct App {
     quota_asked: Option<Instant>,
     /// No automatic refreshing before this time.
     backed_off: Option<Instant>,
+    /// A pass of automatic pull request labelling is running.
+    pub labelling: bool,
+    /// Labels that could not be added, by pull request; not tried again.
+    pub label_failures: HashSet<(u64, String)>,
+    /// Board labels to offer to create, once no dialog is in the way.
+    label_offer: Option<labelsetup::Missing>,
+    /// Repositories whose labels were looked at this session.
+    labels_seen: HashSet<String>,
     /// Item opened from the statistics window, kept in its list.
     pub pinned: Option<Pinned>,
 
@@ -225,6 +235,10 @@ impl App {
             quota: None,
             quota_asked: None,
             backed_off: None,
+            labelling: false,
+            label_failures: HashSet::new(),
+            label_offer: None,
+            labels_seen: HashSet::new(),
             pinned: None,
             files_ref,
             tree: Tree::default(),
@@ -257,14 +271,17 @@ impl App {
         let (settings, config, quota) =
             (self.settings.clone(), self.config_path.take(), self.quota);
         let (asked, backed_off) = (self.quota_asked, self.backed_off);
+        let seen = std::mem::take(&mut self.labels_seen);
         *self = App::new(gh, repo);
         (self.settings, self.config_path, self.quota) = (settings, config, quota);
         (self.quota_asked, self.backed_off) = (asked, backed_off);
+        self.labels_seen = seen;
         self.epoch = epoch;
         self.section = section;
         self.regions = regions;
         self.next_modal = next_modal;
         self.load(section);
+        self.check_labels();
     }
 
     // ----- background work -----
@@ -406,9 +423,11 @@ impl App {
     }
 
     /// Reloads the current list and marks everything read so far as out of date.
+    /// With the setting on, also labels open pull requests from their issues.
     pub fn refresh(&mut self) {
         self.invalidate_details();
         self.load(self.section);
+        self.auto_label();
     }
 
     pub fn invalidate_details(&mut self) {
@@ -630,7 +649,7 @@ impl App {
 
     /// Periodic housekeeping. Returns true if the screen needs redrawing.
     pub fn tick(&mut self) -> bool {
-        let mut redraw = self.tick_stats();
+        let mut redraw = self.tick_stats() | self.offer_labels();
         let key = self.current_key();
         let showing = Some((self.section, self.selected_id(self.section), key.clone()));
         if showing != self.shown {

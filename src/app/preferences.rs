@@ -89,6 +89,14 @@ fn field(label: &str, choices: Choices, value: u64, hint: &str) -> Field {
     Field::choice(label, &options, &current).hint(hint)
 }
 
+const RESERVE_LABEL: &str = "Keep this share of GitHub quota";
+
+/// Why no more automatic calls may be made this hour, if that is so.
+pub fn over_budget(budget: usize) -> Option<String> {
+    (budget > 0 && LIMITER.calls_last_hour() >= budget)
+        .then(|| format!("hourly budget of {budget} gh calls used up"))
+}
+
 fn describe(quota: Option<&Quota>) -> String {
     let calls = LIMITER.calls_last_hour();
     match quota {
@@ -159,11 +167,13 @@ impl App {
                 "your own actions are never blocked",
             ),
             field(
-                "Keep this share of GitHub quota",
+                RESERVE_LABEL,
                 RESERVE,
                 s.reserve_percent,
                 &describe(self.quota.as_ref()),
             ),
+            Field::toggle("Label pull requests from their issues", s.auto_label)
+                .hint("on refresh, writes to GitHub: adds a missing priority"),
         ];
         let form = Form::new(
             format!("Settings · {place}"),
@@ -181,7 +191,13 @@ impl App {
                     spacing_ms: n(SPACING, 5).unwrap_or(old.spacing_ms),
                     hourly_calls: n(HOURLY, 6).map_or(old.hourly_calls, |x| x as usize),
                     reserve_percent: n(RESERVE, 7).unwrap_or(old.reserve_percent),
+                    auto_label: v[8] == "true",
+                    label_setup: old.label_setup.clone(),
                 };
+                if settings.auto_label && !old.auto_label {
+                    // Turning it on again is a way to retry what failed.
+                    app.label_failures.clear();
+                }
                 app.close(id);
                 app.apply_settings(settings.sanitized());
                 app.say(Tone::Good, "Settings applied");
@@ -204,10 +220,10 @@ impl App {
                 app.quota = Some(quota);
                 let form = app.modals.iter_mut().find(|m| Some(m.id) == dialog);
                 if let Some(ModalKind::Form(f)) = form.map(|m| &mut m.kind)
-                    && let Some(last) = f.fields.last_mut()
-                    && matches!(last.kind, FieldKind::Choice(..))
+                    && let Some(field) = f.fields.iter_mut().find(|f| f.label == RESERVE_LABEL)
+                    && matches!(field.kind, FieldKind::Choice(..))
                 {
-                    last.hint = text;
+                    field.hint = text;
                 }
             },
         );
@@ -232,9 +248,8 @@ impl App {
         if self.backed_off.is_some_and(|until| Instant::now() < until) {
             return Some("GitHub reported a rate limit; waiting 5 minutes".into());
         }
-        let budget = self.settings.hourly_calls;
-        if budget > 0 && LIMITER.calls_last_hour() >= budget {
-            return Some(format!("hourly budget of {budget} gh calls used up"));
+        if let Some(why) = over_budget(self.settings.hourly_calls) {
+            return Some(why);
         }
         let reserve = self.settings.reserve_percent;
         let low = |(left, limit): (u64, u64)| limit > 0 && left * 100 < limit * reserve;
@@ -274,6 +289,21 @@ mod tests {
             assert_eq!(app.settings.live_refresh, 60);
             assert_eq!(app.modals.len(), before);
         }
+    }
+
+    #[test]
+    fn auto_labelling_is_off_until_switched_on() {
+        let mut app = crate::tests::app();
+        assert!(!app.settings.auto_label);
+        app.label_failures.insert((1, "P1".into()));
+        press(&mut app, KeyCode::Char(','), KeyModifiers::NONE);
+        // The last field, reached by going up past the Save button.
+        press(&mut app, KeyCode::Up, KeyModifiers::NONE);
+        press(&mut app, KeyCode::Up, KeyModifiers::NONE);
+        press(&mut app, KeyCode::Char(' '), KeyModifiers::NONE);
+        press(&mut app, KeyCode::Char('s'), KeyModifiers::CONTROL);
+        assert!(app.settings.auto_label);
+        assert!(app.label_failures.is_empty());
     }
 
     #[test]

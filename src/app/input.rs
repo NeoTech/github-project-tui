@@ -412,14 +412,20 @@ impl App {
                 KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') => return,
                 _ => {}
             },
-            ModalKind::Confirm { on_yes, .. } => match key.code {
+            ModalKind::Confirm { on_yes, on_no, .. } => match key.code {
                 // Enter is deliberately not accepted: it is too easy to press twice.
                 KeyCode::Char('y') | KeyCode::Char('Y') => {
                     let yes = on_yes.clone();
                     yes(self);
                     return;
                 }
-                KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => return,
+                KeyCode::Char('n') | KeyCode::Char('N') => {
+                    if let Some(no) = on_no.clone() {
+                        no(self);
+                    }
+                    return;
+                }
+                KeyCode::Esc => return,
                 _ => {}
             },
             ModalKind::Menu {

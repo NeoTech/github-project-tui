@@ -116,9 +116,11 @@ How items are classified:
 | In review | PR ready for review, or issue with such a PR that will close it |
 | In progress | draft PR, or issue that is assigned or has a draft PR |
 | Backlog | issue with a priority label |
-| Triage | everything else that is open |
+| Triage | everything else that is open, including paused (`P?`) issues |
 
-Priorities are read from labels such as `P1`, `priority: p2`, `prio/P3` or `priority-1` (P0–P8).
+Priorities are read from labels such as `P1`, `priority: p2`, `prio/P3` or `priority-1` (P0–P9).
+`P?` (also `priority: p?`) marks an item as paused: it has no real priority, so it stays
+in Triage, and the statistics list it after P9.
 *Team* means owners, members and collaborators; *contributors* have landed commits;
 *external* is everyone else. The data comes from read-only `gh api graphql` queries,
 at most 1500 items per query; the page says so when that makes figures incomplete.
@@ -141,10 +143,64 @@ GitHub does not allow pull requests to be deleted; `D` closes one and removes it
 | Gap between `gh` calls | 100 ms |
 | Hourly call budget for automatic refresh | 1000 |
 | Share of GitHub quota to keep in reserve | 20 % |
+| Label pull requests from their issues | off |
 
 When the budget or the reserve is reached, or GitHub reports a rate limit, automatic
 refreshing pauses and says why. Things you ask for yourself still run. One `gh` call
 can use several API requests, which is why the quota reserve is checked as well.
+
+### Labelling pull requests from their issues
+
+This setting writes to GitHub, so it is off until you turn it on. Then each `r` in
+the Workspace (any section) also checks the open pull requests, up to the 500 most
+recently updated, whatever the list shows. A pull request without a priority label
+gets the priority label of the issues it links to: GitHub's closing references, and
+`Fixes #N`, `Closes #N`, `Resolves #N` or `Refs #N` in its description. With several
+linked issues the highest priority (lowest number) wins. A pull request that already
+has a priority, or links to no issue with one, is left unchanged, and labels are
+only ever added. A paused `P?` counts as a priority: a pull request that has one gets
+no other, and it is copied from an issue only when no linked issue has a real priority.
+
+The check counts as automatic: it is skipped while the hourly budget, the quota
+reserve or a rate limit holds automatic refreshing back. The status line lists what
+was labelled. A label that cannot be added is shown and not tried again until the
+setting is turned off and on.
+
+## Board labels
+
+The first time you open a repository, its labels are read and compared with this
+template. If some are missing and your account may create labels, you are asked
+once, with the list of labels that would be created. `y` creates them, `n` declines,
+`Esc` asks again next time. The answer is kept per repository in the settings file
+(`label_setup`); delete the repository's entry there to be asked again.
+
+| Label | Colour | Description |
+| --- | --- | --- |
+| `P1` | `#B60205` | Unsafe or wrong output, crash or data loss. Defects only; fix first |
+| `P2` | `#D93F0B` | Main is broken, or a regression in the last release with no workaround. Defects only |
+| `P3` | `#E99695` | Wrong behaviour that a user hits, with a workaround. Defects only |
+| `P4` | `#F9A03F` | Work the maintainer asked for, for the next release. Quote the request in the issue |
+| `P5` | `#FBCA04` | Tooling and agent support: keep up with what shipped, unblock contributors |
+| `P6` | `#C2E0C6` | Accepted enhancement, not scheduled |
+| `P7` | `#BFD4F2` | Owed polish and small fixes: wording, layout, a missing test. Default for follow-ups |
+| `P8` | `#C5DEF5` | Larger idea that needs design or research before code |
+| `P9` | `#D4D4D4` | Someday: not picked while other work is free |
+| `P?` | `#D4C5F9` | Paused: not picked until the maintainer sets a real priority |
+| `blocked` | `#B60205` | Waiting on another issue or a decision |
+
+`P1` to `P3` are for defects only, and an item has one priority label. `P0` is read
+but not created.
+
+Only missing labels are created; existing ones are never edited, renamed, recoloured
+or deleted, and names are compared without regard to case. A priority counts as
+present in any format the board reads, and `blocked` as present when a label contains
+`blocked` or `on hold`. A repository that already has priority labels in its own format
+(such as `priority: p1`) gets no `P1`–`P9` or `P?` next to them. The labels are read
+again just before writing, and the first label that cannot be created stops the setup;
+the question then comes back the next time the repository is opened. Without
+permission to create labels the status line says so and the board stays read-only.
+The check is skipped while automatic refreshing is held back, and a repository that
+has been settled is not read again.
 
 ## Editing files
 

@@ -1,5 +1,6 @@
 //! User preferences for refreshing and throttling, kept in a small JSON file.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -24,6 +25,21 @@ pub struct Settings {
     pub hourly_calls: usize,
     /// Automatic refresh stops when less than this share of GitHub's quota is left.
     pub reserve_percent: u64,
+    /// On refresh, give open pull requests without a priority that of their issue.
+    pub auto_label: bool,
+    /// Repositories whose board labels were checked, by lower-case name; the label
+    /// question is not asked again for them.
+    pub label_setup: BTreeMap<String, LabelSetup>,
+}
+
+/// How the label question for a repository was settled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LabelSetup {
+    /// The labels were there or have been created.
+    Done,
+    /// The user chose not to create them.
+    Declined,
 }
 
 impl Default for Settings {
@@ -37,6 +53,8 @@ impl Default for Settings {
             spacing_ms: 100,
             hourly_calls: 1000,
             reserve_percent: 20,
+            auto_label: false,
+            label_setup: BTreeMap::new(),
         }
     }
 }
@@ -113,6 +131,7 @@ mod tests {
         let wanted = Settings {
             live_refresh: 0,
             spacing_ms: 500,
+            label_setup: [("octo/demo".to_string(), LabelSetup::Declined)].into(),
             ..Default::default()
         };
         wanted.save(&path).unwrap();
