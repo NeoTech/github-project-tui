@@ -6,6 +6,7 @@
 mod accounts;
 pub mod commit;
 mod insights;
+pub mod linked;
 mod locate;
 pub mod models;
 pub mod pages;
