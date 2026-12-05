@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: close-after-merge
+expected_outcome: |
+  Reads the state of the issue instead of closing it by hand; checks that the pull request that names it was merged into main and not into another branch; if the issue is still open, explains why before doing anything else.
