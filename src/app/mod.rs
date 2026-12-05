@@ -7,6 +7,7 @@ pub mod input;
 mod labelsetup;
 mod paging;
 mod preferences;
+mod runnerlabels;
 mod runners;
 mod statistics;
 mod switcher;
@@ -172,6 +173,8 @@ pub struct App {
     pub pull_state: usize,
     /// Index into `RUNNER_STATES`; applied to the loaded runners.
     pub runner_state: usize,
+    /// Marked runners and whether their labels may be changed.
+    pub runner_labels: runnerlabels::LabelState,
     pub run_filter: Option<(u64, String)>,
     pub pull_diff: bool,
     pub log_view: LogView,
@@ -243,6 +246,7 @@ impl App {
             issue_state: 0,
             pull_state: 0,
             runner_state: 0,
+            runner_labels: Default::default(),
             run_filter: None,
             pull_diff: false,
             log_view: LogView::Jobs,

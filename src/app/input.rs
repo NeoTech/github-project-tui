@@ -268,7 +268,7 @@ impl App {
     }
 
     /// Moves the selection or scrolls, depending on which pane has focus.
-    fn step(&mut self, delta: isize) {
+    pub(super) fn step(&mut self, delta: isize) {
         match self.focus {
             Focus::Nav => {
                 let now = self.section.index() as isize;
@@ -669,6 +669,7 @@ fn picker_key(p: &mut Picker, key: KeyEvent) -> Outcome {
     }
     let len = p.visible().len();
     match key.code {
+        KeyCode::Enter if p.allow_new && !p.filter.trim().is_empty() => p.add_typed(),
         KeyCode::Enter => {
             if p.multi || len > 0 {
                 return Outcome::Submit;
@@ -680,6 +681,7 @@ fn picker_key(p: &mut Picker, key: KeyEvent) -> Outcome {
         KeyCode::PageUp => p.selected = p.selected.saturating_sub(10),
         KeyCode::Char(' ') if p.multi => {
             if let Some(&i) = p.visible().get(p.selected)
+                && !p.locked.contains(&i)
                 && !p.checked.remove(&i)
             {
                 p.checked.insert(i);

@@ -50,6 +50,7 @@ pub enum Cmd {
     Quit,
     Statistics,
     Settings,
+    RunnerLabels(super::runnerlabels::LabelCmd),
 }
 
 type Entry = (char, &'static str, Cmd);
@@ -366,6 +367,7 @@ impl App {
                 self.restart(Section::Runs);
             }
             Cmd::GoToRun => self.go_to_run(),
+            Cmd::RunnerLabels(c) => self.runner_label_command(c),
             Cmd::ClearRunFilter => {
                 self.run_filter = None;
                 self.restart(Section::Runs);
@@ -453,7 +455,7 @@ impl App {
 
     /// Fetches something a dialog needs, then opens it. The reply is dropped if the
     /// user has moved to another section or opened another dialog meanwhile.
-    fn then_open<T: Send + 'static>(
+    pub(super) fn then_open<T: Send + 'static>(
         &mut self,
         job: impl FnOnce(Gh) -> anyhow::Result<T> + Send + 'static,
         open: impl FnOnce(&mut App, T) + Send + 'static,

@@ -54,6 +54,7 @@ impl App {
         if self.runner_job().is_some() {
             list.push(('v', "Go to the run of its job", Cmd::GoToRun));
         }
+        self.runner_label_commands(list);
         list.extend([
             ('f', "Cycle state filter", Cmd::StateFilter),
             ('M', "Load more", Cmd::LoadMore),

@@ -297,7 +297,9 @@ fn draw_picker(f: &mut Frame, p: &mut Picker) {
         .min(f.area().height.saturating_sub(4))
         .max(8);
     let area = centered(f.area(), 60, height);
-    let hint = if p.multi {
+    let hint = if p.allow_new {
+        " Space toggle · name+Enter add · Enter apply · Esc "
+    } else if p.multi {
         " Space toggle · Enter apply · Esc cancel "
     } else {
         " Enter choose · Esc cancel "
@@ -325,7 +327,9 @@ fn draw_picker(f: &mut Frame, p: &mut Picker) {
         .map(|&i| {
             let item = &p.items[i];
             let mut spans = Vec::new();
-            if p.multi {
+            if p.locked.contains(&i) {
+                spans.push(Span::styled(" [=] ", Style::default().fg(Color::DarkGray)));
+            } else if p.multi {
                 spans.push(Span::raw(if p.checked.contains(&i) {
                     " [x] "
                 } else {
@@ -342,6 +346,12 @@ fn draw_picker(f: &mut Frame, p: &mut Picker) {
                 spans.push(Span::styled("■ ", Style::default().fg(label_color(c))));
             }
             spans.push(Span::raw(clean(&item.label)));
+            if p.locked.contains(&i) {
+                spans.push(Span::styled(
+                    "  set by GitHub, cannot be removed",
+                    Style::default().fg(Color::DarkGray),
+                ));
+            }
             ListItem::new(Line::from(spans))
         })
         .collect();
@@ -454,6 +464,10 @@ Each job of a run shows its runner, or the labels it waits for
 Self-hosted runners of the repository (needs admin access)
 f all / online / offline   M load more
 A busy runner shows its job; v goes to that run under Action Runs
+L labels (GitHub's read-only labels stay)   m mark / unmark   U unmark all
+Marked runners: + add labels   - remove labels   C remove all custom labels
+T copy the labels of the runner under the cursor: add, or replace
+Bulk changes and removals list what changes and wait for y
 # Files
 Enter open folder   e edit   n new   D delete   b branch
 Edits are staged. C commits them to a new branch and opens a PR;
