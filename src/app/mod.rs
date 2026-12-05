@@ -3,6 +3,7 @@
 pub mod commands;
 pub mod files;
 pub mod input;
+mod paging;
 mod preferences;
 mod statistics;
 mod switcher;
@@ -17,6 +18,7 @@ use ratatui::layout::Rect;
 use ratatui::text::Line;
 
 use crate::gh::commit::Change;
+use crate::gh::pages::{Page, first_pages};
 use crate::gh::*;
 use crate::modal::{Modal, ModalKind};
 use crate::settings::Settings;
@@ -25,7 +27,6 @@ pub use statistics::{Pinned, StatsPage, StatsState, Target};
 
 pub const ISSUE_STATES: &[&str] = &["open", "closed", "all"];
 pub const PULL_STATES: &[&str] = &["open", "closed", "merged", "all"];
-const PAGE: usize = 100;
 /// How long the selection must rest before its details are fetched.
 const SETTLE: Duration = Duration::from_millis(180);
 
@@ -89,6 +90,7 @@ pub struct Pane {
     pub loading: bool,
     pub loaded: bool,
     pub error: Option<String>,
+    pub paging: paging::Paging,
     generation: u64,
 }
 
@@ -153,7 +155,6 @@ pub struct App {
 
     pub issue_state: usize,
     pub pull_state: usize,
-    pub limit: usize,
     pub run_filter: Option<(u64, String)>,
     pub pull_diff: bool,
     pub log_view: LogView,
@@ -215,7 +216,6 @@ impl App {
             labels: Vec::new(),
             issue_state: 0,
             pull_state: 0,
-            limit: PAGE,
             run_filter: None,
             pull_diff: false,
             log_view: LogView::Jobs,
@@ -316,8 +316,12 @@ impl App {
         pane.loading = true;
         pane.error = None;
         pane.generation += 1;
+        // Replies to a page or a poll asked for earlier are now out of date.
+        pane.paging.loading = false;
+        pane.paging.polling = false;
         let generation = pane.generation;
-        let limit = self.limit;
+        // Every page held is read again, so that a refresh drops none of them.
+        let pages = pane.paging.wanted();
         macro_rules! fetch {
             ($job:expr, $store:expr) => {
                 self.spawn($job, move |app, result| {
@@ -346,27 +350,41 @@ impl App {
                 })
             };
         }
+        macro_rules! fetch_pages {
+            ($field:ident, $page:expr) => {
+                fetch!(
+                    move |gh| first_pages(pages, |after| $page(&gh, after)),
+                    |a: &mut App, (all, read): (Page<_>, usize)| {
+                        a.$field = all.items;
+                        a.panes[section.index()].paging.replaced(read, all.next);
+                    }
+                )
+            };
+        }
         match section {
             Section::Issues => {
                 let state = ISSUE_STATES[self.issue_state];
-                fetch!(move |gh| gh.issues(state, limit), |a: &mut App, v| a
-                    .issues =
-                    v)
+                fetch_pages!(issues, |gh: &Gh, after| gh.issues_page(state, after))
             }
             Section::Pulls => {
                 let state = PULL_STATES[self.pull_state];
-                fetch!(move |gh| gh.pulls(state, limit), |a: &mut App, v| a.pulls =
-                    v)
+                fetch_pages!(pulls, |gh: &Gh, after| gh.pulls_page(state, after))
             }
             Section::Runs => {
                 let workflow = self.run_filter.as_ref().map(|f| f.0);
                 fetch!(
-                    move |gh| gh.runs(limit.min(1000), workflow),
-                    |a: &mut App, v| a.runs = v
+                    move |gh| {
+                        let names = gh.workflow_names();
+                        first_pages(pages, |after| gh.runs_page(workflow, &names, after))
+                    },
+                    |a: &mut App, (all, read): (Page<_>, usize)| {
+                        a.runs = all.items;
+                        a.panes[section.index()].paging.replaced(read, all.next);
+                    }
                 )
             }
             Section::Workflows => {
-                fetch!(move |gh| gh.workflows(), |a: &mut App, v| a.workflows = v)
+                fetch_pages!(workflows, |gh: &Gh, after| gh.workflows_page(after))
             }
             Section::Labels => fetch!(move |gh| gh.labels(), |a: &mut App, v| a.labels = v),
             Section::Files => {
@@ -644,7 +662,7 @@ impl App {
         if following && self.last_poll.elapsed() >= poll {
             self.last_poll = Instant::now();
             if !self.pane().loading && self.auto_paused().is_none() {
-                self.load(Section::Runs);
+                self.poll_runs();
                 if let Some(run) = self.run().filter(|r| r.is_active()) {
                     let key = Key::Run(run.database_id);
                     if let Some(d) = self.details.get_mut(&key) {

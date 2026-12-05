@@ -86,6 +86,11 @@ shows help. Narrow terminals show two panes.
 | Files | browse any branch `b`, edit `e`, new `n`, delete `D`, commit and open a PR `C` |
 | Labels | create `n`, edit `e`, delete `D` |
 
+Issues, pull requests, runs and workflows are loaded 100 at a time. Moving past the end
+of a list loads the next 100 (`M` does the same), until GitHub has no more. `r` reads
+the loaded pages again; changing the state filter or repository starts over. The `/`
+filter searches what has been loaded.
+
 ## Statistics
 
 `S` opens a full-screen window with eight pages: **Overview** (live and headline

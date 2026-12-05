@@ -293,6 +293,9 @@ impl App {
         pane.selected = now
             .saturating_add(delta)
             .clamp(0, len.saturating_sub(1) as isize) as usize;
+        if delta > 0 && pane.selected + 1 >= len {
+            self.load_more(self.section, false);
+        }
     }
 
     fn mouse(&mut self, mouse: MouseEvent) {

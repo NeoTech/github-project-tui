@@ -8,6 +8,7 @@ pub mod commit;
 mod insights;
 mod locate;
 pub mod models;
+pub mod pages;
 pub mod throttle;
 
 use std::ffi::OsString;
@@ -22,10 +23,8 @@ use serde_json::{Value, json};
 pub use accounts::{RepoSummary, Scope};
 pub use models::*;
 
-const ISSUE_LIST: &str = "number,title,state,url,author,labels,assignees,createdAt,updatedAt";
 const ISSUE_VIEW: &str =
     "number,title,state,body,url,author,labels,assignees,comments,createdAt,updatedAt";
-const PR_LIST: &str = "headRefOid,number,title,state,url,author,labels,assignees,isDraft,isCrossRepository,headRefName,baseRefName,updatedAt,reviewDecision";
 const PR_VIEW: &str = "headRefOid,number,title,state,body,url,author,labels,assignees,comments,reviews,isDraft,isCrossRepository,headRefName,baseRefName,updatedAt,reviewDecision,mergeable,statusCheckRollup,files,additions,deletions";
 const RUN_LIST: &str = "databaseId,number,displayTitle,workflowName,status,conclusion,event,headBranch,headSha,createdAt,updatedAt,url";
 const RUN_VIEW: &str = "databaseId,number,displayTitle,workflowName,status,conclusion,event,headBranch,headSha,createdAt,updatedAt,url,jobs";
@@ -302,16 +301,6 @@ impl Gh {
 
     // ----- issues -----
 
-    pub fn issues(&self, state: &str, limit: usize) -> Result<Vec<Issue>> {
-        let limit = limit.to_string();
-        parse(&self.repo_cmd(
-            &[
-                "issue", "list", "--state", state, "--limit", &limit, "--json", ISSUE_LIST,
-            ],
-            None,
-        )?)
-    }
-
     pub fn issue(&self, number: u64) -> Result<Issue> {
         let n = number.to_string();
         parse(&self.repo_cmd(&["issue", "view", &n, "--json", ISSUE_VIEW], None)?)
@@ -398,16 +387,6 @@ impl Gh {
     }
 
     // ----- pull requests -----
-
-    pub fn pulls(&self, state: &str, limit: usize) -> Result<Vec<PullRequest>> {
-        let limit = limit.to_string();
-        parse(&self.repo_cmd(
-            &[
-                "pr", "list", "--state", state, "--limit", &limit, "--json", PR_LIST,
-            ],
-            None,
-        )?)
-    }
 
     pub fn pull(&self, number: u64) -> Result<PullRequest> {
         let n = number.to_string();
@@ -598,21 +577,6 @@ impl Gh {
     pub fn delete_run(&self, id: u64) -> Result<()> {
         let id = id.to_string();
         self.repo_cmd(&["run", "delete", &id], None).map(drop)
-    }
-
-    pub fn workflows(&self) -> Result<Vec<Workflow>> {
-        parse(&self.repo_cmd(
-            &[
-                "workflow",
-                "list",
-                "--all",
-                "--limit",
-                "100",
-                "--json",
-                "id,name,path,state",
-            ],
-            None,
-        )?)
     }
 
     pub fn dispatch(&self, id: u64, git_ref: &str, inputs: &[(String, String)]) -> Result<()> {
