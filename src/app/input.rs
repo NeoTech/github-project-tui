@@ -399,6 +399,11 @@ impl App {
         }
         match &mut modal.kind {
             ModalKind::Statistics => {}
+            ModalKind::RunnerToken(dialog) => {
+                if !self.token_key(dialog, key) {
+                    return;
+                }
+            }
             ModalKind::Help { scroll } => match key.code {
                 KeyCode::Down | KeyCode::Char('j') => *scroll += 1,
                 KeyCode::Up | KeyCode::Char('k') => *scroll = scroll.saturating_sub(1),
