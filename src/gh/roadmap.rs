@@ -26,6 +26,8 @@ pub struct Read {
     pub states: States,
     /// False when the page limit stopped the list early.
     pub complete: bool,
+    /// Why the list was stopped before the next page, if it was.
+    pub stopped: Option<String>,
 }
 
 fn issue_of(v: &Value) -> IssueInfo {
@@ -102,11 +104,18 @@ impl Gh {
     }
 
     /// The listed issues, from one paged list of the repository's issues, newest
-    /// first. It stops once every wanted issue is found or older issues follow.
-    pub fn roadmap_issues(&self, wanted: &HashSet<u64>, most_pages: usize) -> Result<Read> {
+    /// first. It stops once every wanted issue is found or older issues follow,
+    /// and before any page for which `hold` gives a reason.
+    pub fn roadmap_issues(
+        &self,
+        wanted: &HashSet<u64>,
+        most_pages: usize,
+        hold: &dyn Fn() -> Option<String>,
+    ) -> Result<Read> {
         let mut read = Read {
             states: States::new(),
             complete: true,
+            stopped: None,
         };
         let Some(&oldest) = wanted.iter().min() else {
             return Ok(read);
@@ -117,6 +126,10 @@ impl Gh {
             .context("repository name has no owner")?;
         let mut after: Option<String> = None;
         for _ in 0..most_pages {
+            if let Some(why) = hold() {
+                read.stopped = Some(why);
+                return Ok(read);
+            }
             let variables = json!({"owner": owner, "name": name, "after": after});
             let reply = self.graphql(ISSUES, variables)?;
             let page = &reply["data"]["repository"]["items"];

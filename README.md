@@ -180,6 +180,8 @@ states come from one paged list of the repository's issues (100 per call, newest
 first), which stops once every listed issue is found or older issues follow; at most
 10 000 issues are read. Like automatic refreshing, it waits while the hourly budget,
 the quota reserve or a rate limit holds; the file is still shown, with the reason.
+The budget is checked again before each page, and a list stopped early keeps what it
+read. A rate limit starts the usual 5-minute wait, during which `r` sends nothing.
 `r` reads both again. A bad file shows the line of the error, a file of a newer
 version is refused, and a missing file says so.
 

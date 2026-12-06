@@ -4,6 +4,8 @@
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
 use crate::app::App;
 use crate::app::roadmap::Row;
 use crate::roadmap::{Area, IssueInfo, Progress, Roadmap, States};
@@ -101,6 +103,43 @@ fn percent_text(p: Option<&Progress>) -> String {
     }
 }
 
+/// Widest area name, so that the percent column lines up; long names are cut.
+const NAME_WIDTH: usize = 36;
+
+fn name_width(doc: &Roadmap) -> usize {
+    doc.areas
+        .iter()
+        .map(|a| clean(&a.name).width())
+        .max()
+        .unwrap_or(0)
+        .min(NAME_WIDTH)
+}
+
+/// `text` cut or filled with spaces to `width` columns.
+fn pad(text: &str, width: usize) -> String {
+    let mut out = String::new();
+    let mut used = 0;
+    let chars: Vec<char> = text.chars().collect();
+    let long = text.width() > width;
+    for (i, c) in chars.iter().enumerate() {
+        let w = c.width().unwrap_or(0);
+        let room = if long && i + 1 < chars.len() {
+            width.saturating_sub(1)
+        } else {
+            width
+        };
+        if used + w > room {
+            out.push('…');
+            used += 1;
+            break;
+        }
+        out.push(*c);
+        used += w;
+    }
+    out.push_str(&" ".repeat(width.saturating_sub(used)));
+    out
+}
+
 /// A row of the list.
 pub fn row(app: &App, i: usize) -> Line<'static> {
     let view = &app.roadmap;
@@ -126,7 +165,7 @@ pub fn row(app: &App, i: usize) -> Line<'static> {
                 Span::styled(open, dim()),
                 status_mark(area),
                 Span::styled(
-                    clean(&area.name),
+                    pad(&clean(&area.name), name_width(doc)),
                     Style::default().add_modifier(Modifier::BOLD),
                 ),
                 Span::raw(format!("  {}", percent_text(progress.as_ref()))),
@@ -172,7 +211,10 @@ pub fn empty_text(app: &App) -> String {
                 repository. The board only reads the file."
             .into();
     }
-    "The roadmap lists no areas.".into()
+    match &app.roadmap.note {
+        Some(note) if app.roadmap.doc.is_none() => note.clone(),
+        _ => "The roadmap lists no areas.".into(),
+    }
 }
 
 fn check(met: Option<bool>, text: String) -> Line<'static> {
@@ -336,5 +378,13 @@ mod tests {
         assert_eq!(bar(0), "[░░░░░░░░░░]");
         assert_eq!(bar(42), "[████░░░░░░]");
         assert_eq!(bar(250), "[██████████]");
+    }
+
+    #[test]
+    fn names_are_padded_or_cut_to_one_width() {
+        assert_eq!(pad("abc", 5), "abc  ");
+        assert_eq!(pad("abcdefg", 5), "abcd…");
+        assert_eq!(pad("abcde", 5), "abcde");
+        assert_eq!(pad("日本語", 4), "日… ");
     }
 }

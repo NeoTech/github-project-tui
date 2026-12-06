@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
+use std::time::Instant;
 
 use anyhow::{Result, anyhow};
 
@@ -48,6 +49,17 @@ pub struct Loaded {
     note: Option<String>,
     origin: String,
     repo: String,
+    /// The error of a failed issue-state read, for the rate-limit back-off.
+    failure: Option<String>,
+}
+
+/// What a load of the page came to.
+pub enum Outcome {
+    /// No roadmap file is set for this repository.
+    Unset,
+    /// Nothing was read, for this reason; what is shown stays.
+    Held(String),
+    Loaded(Box<Loaded>),
 }
 
 /// A local file, if `path` names one: absolute, or starting with `./`, `../` or `~/`.
@@ -65,12 +77,14 @@ pub fn local_path(path: &str) -> Option<PathBuf> {
     local.then(|| PathBuf::from(p))
 }
 
-/// Reads the file, then the issue states unless `paused` says why not.
+/// Reads the file, then the issue states unless `paused` says why not. The
+/// hourly `budget` is checked again before each page of issues.
 pub fn fetch(
     gh: &Gh,
     source: &RoadmapSource,
     paused: Option<String>,
     reserve: u64,
+    budget: usize,
 ) -> Result<Loaded> {
     let issues = gh.for_repo(source.repo.trim())?;
     let (text, origin) = match local_path(&source.path) {
@@ -96,18 +110,25 @@ pub fn fetch(
     };
     let wanted = doc.numbers();
     let mut note = None;
+    let mut failure = None;
+    let hold = || super::preferences::over_budget(budget);
     let states = match paused.or_else(quota_low) {
         Some(why) => {
             note = Some(format!("Issue states not read: {why}. r tries again."));
             None
         }
-        None => match issues.roadmap_issues(&wanted, MOST_PAGES) {
+        None => match issues.roadmap_issues(&wanted, MOST_PAGES, &hold) {
             Ok(read) => {
                 let missing = wanted
                     .iter()
                     .filter(|n| !read.states.contains_key(n))
                     .count();
-                if !read.complete {
+                if let Some(why) = &read.stopped {
+                    note = Some(format!(
+                        "Issue states read in part: {why}; {missing} listed issues \
+                         show as unknown. r tries again."
+                    ));
+                } else if !read.complete {
                     note = Some(format!(
                         "Read the newest {} issues only; older ones show as unknown.",
                         MOST_PAGES * crate::gh::pages::PAGE
@@ -127,7 +148,9 @@ pub fn fetch(
                 Some(read.states)
             }
             Err(e) => {
-                note = Some(format!("Issue states not read: {e:#}. r tries again."));
+                let text = format!("{e:#}");
+                note = Some(format!("Issue states not read: {text}. r tries again."));
+                failure = Some(text);
                 None
             }
         },
@@ -138,6 +161,7 @@ pub fn fetch(
         note,
         origin,
         repo: issues.repo.clone(),
+        failure,
     })
 }
 
@@ -156,22 +180,48 @@ impl App {
     }
 
     /// The background job that loads the page.
-    pub(super) fn roadmap_job(
-        &mut self,
-    ) -> impl FnOnce(Gh) -> Result<Option<Loaded>> + Send + 'static {
+    pub(super) fn roadmap_job(&mut self) -> impl FnOnce(Gh) -> Result<Outcome> + Send + 'static {
         let source = self.roadmap_source();
-        // Out-of-date rows must not stay on screen if the new read fails.
-        self.roadmap.doc = None;
-        self.roadmap.rows.clear();
         let paused = self.auto_paused();
+        // After a rate limit nothing at all is sent until the back-off ends.
+        let held = paused
+            .clone()
+            .filter(|_| self.backed_off.is_some_and(|until| Instant::now() < until));
+        if held.is_none() {
+            // Out-of-date rows must not stay on screen if the new read fails.
+            self.roadmap.doc = None;
+            self.roadmap.rows.clear();
+        }
         let reserve = self.settings.reserve_percent;
-        move |gh| match source {
-            None => Ok(None),
-            Some(s) => fetch(&gh, &s, paused, reserve).map(Some),
+        let budget = self.settings.hourly_calls;
+        move |gh| match (source, held) {
+            (None, _) => Ok(Outcome::Unset),
+            (Some(_), Some(why)) => Ok(Outcome::Held(why)),
+            (Some(s), None) => {
+                fetch(&gh, &s, paused, reserve, budget).map(|l| Outcome::Loaded(Box::new(l)))
+            }
         }
     }
 
-    pub(super) fn set_roadmap(&mut self, loaded: Option<Loaded>) {
+    pub(super) fn set_roadmap(&mut self, outcome: Outcome) {
+        let loaded = match outcome {
+            Outcome::Unset => None,
+            Outcome::Held(why) => {
+                let view = &mut self.roadmap;
+                view.unset = false;
+                let shown = if view.doc.is_some() {
+                    " What is shown is from the last read."
+                } else {
+                    ""
+                };
+                view.note = Some(format!("Not read: {why}.{shown} r tries again."));
+                return;
+            }
+            Outcome::Loaded(l) => Some(*l),
+        };
+        if let Some(text) = loaded.as_ref().and_then(|l| l.failure.as_deref()) {
+            self.note_failure(text);
+        }
         let view = &mut self.roadmap;
         view.unset = loaded.is_none();
         let Some(l) = loaded else {
@@ -369,13 +419,14 @@ mod tests {
     fn rows_open_the_active_area_and_toggle() {
         let mut app = crate::tests::app();
         app.section = Section::Roadmap;
-        app.set_roadmap(Some(Loaded {
+        app.set_roadmap(Outcome::Loaded(Box::new(Loaded {
             doc: crate::roadmap::parse(SAMPLE).unwrap(),
             states: Some([(4555, info(4555, true, &["P1"]))].into()),
             note: None,
             origin: String::new(),
             repo: "octo/demo".into(),
-        }));
+            failure: None,
+        })));
         // The active first area: its row, 2 milestones with 12 and 4 issues; then area 2.
         assert_eq!(app.roadmap.rows.len(), 1 + 2 + 12 + 4 + 1);
         assert_eq!(app.roadmap.rows[0], Row::Area(0));
@@ -396,13 +447,14 @@ mod tests {
         // Nothing is set, so the load asks gh for nothing.
         press(&mut app, KeyCode::Char('8'));
         assert_eq!(app.section, Section::Roadmap);
-        app.set_roadmap(Some(Loaded {
+        app.set_roadmap(Outcome::Loaded(Box::new(Loaded {
             doc: crate::roadmap::parse(SAMPLE).unwrap(),
             states: None,
             note: None,
             origin: String::new(),
             repo: "octo/demo".into(),
-        }));
+            failure: None,
+        })));
         press(&mut app, KeyCode::Left);
         assert_eq!(app.roadmap.rows.len(), 2);
         press(&mut app, KeyCode::Down);
@@ -429,7 +481,9 @@ dir=$(dirname "$0")
 echo "$*" >> "$dir/calls.log"
 case "$*" in
   *rate_limit*) cat "$dir/quota.json" ;;
-  *graphql*) cat > /dev/null; cat "$dir/issues.json" ;;
+  *graphql*) cat > /dev/null
+    if [ -f "$dir/graphql.err" ]; then cat "$dir/graphql.err" >&2; exit 1; fi
+    cat "$dir/issues.json" ;;
   *contents/*)
     if [ -f "$dir/contents.json" ]; then cat "$dir/contents.json"
     else echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi ;;
@@ -505,9 +559,22 @@ esac
         }
 
         fn open_page(dir: &Path, path: &str) -> App {
+            open_page_with(dir, path, 0)
+        }
+
+        fn wait_loaded(app: &mut App) {
+            let start = Instant::now();
+            while !app.panes[Section::Roadmap.index()].loaded {
+                app.receive();
+                assert!(start.elapsed() < Duration::from_secs(20), "no reply");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+
+        fn open_page_with(dir: &Path, path: &str, budget: usize) -> App {
             let mut app = crate::tests::app();
             app.gh = Gh::fake(dir.join("gh").to_str().unwrap());
-            app.settings.hourly_calls = 0;
+            app.settings.hourly_calls = budget;
             app.settings.roadmap.insert(
                 "octo/demo".into(),
                 RoadmapSource {
@@ -625,6 +692,61 @@ esac
             assert!(e.contains("line 3"), "{e}");
             let e = error_of("local", None, "./no-such-roadmap-file.toml");
             assert!(e.contains("Could not read the roadmap file"), "{e}");
+        }
+
+        #[test]
+        fn a_rate_limit_holds_every_call_until_the_back_off_ends() {
+            let dir = fake("ratelimit", Some(SAMPLE));
+            let limit = "gh: API rate limit exceeded for user (HTTP 403)";
+            std::fs::write(dir.join("graphql.err"), limit).unwrap();
+            let mut app = open_page(&dir, "docs/roadmap/roadmap.toml");
+            assert!(app.roadmap.doc.is_some() && app.roadmap.states.is_none());
+            assert!(app.roadmap.note.as_deref().unwrap().contains("rate limit"));
+            assert!(app.auto_paused().unwrap().contains("rate limit"));
+            // The second r, inside the back-off, sends nothing and keeps the rows.
+            std::fs::remove_file(dir.join("calls.log")).unwrap();
+            app.refresh();
+            app.panes[Section::Roadmap.index()].loaded = false;
+            wait_loaded(&mut app);
+            assert!(calls(&dir).is_empty(), "{:?}", calls(&dir));
+            assert!(app.roadmap.doc.is_some());
+            assert!(app.roadmap.note.as_deref().unwrap().starts_with("Not read"));
+            draw(&mut app);
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+
+        #[test]
+        fn the_hourly_budget_is_checked_before_each_page() {
+            // The file read is a call, so a budget of 1 is used up before any page.
+            let dir = fake("budget", Some(SAMPLE));
+            let app = open_page_with(&dir, "docs/roadmap/roadmap.toml", 1);
+            let note = app.roadmap.note.clone().unwrap();
+            assert!(note.contains("budget"), "{note}");
+            assert!(calls(&dir).iter().all(|c| !c.contains("graphql")));
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+
+        #[test]
+        fn a_held_back_list_keeps_the_pages_it_read() {
+            let dir = fake("pages", None);
+            // Every page says there is another one.
+            let mut page = issues();
+            page["data"]["repository"]["items"]["pageInfo"] =
+                json!({"hasNextPage": true, "endCursor": "c"});
+            std::fs::write(dir.join("issues.json"), page.to_string()).unwrap();
+            let gh = Gh::fake(dir.join("gh").to_str().unwrap());
+            let wanted: HashSet<u64> = [4555, 5764, 1].into();
+            let asked = std::cell::Cell::new(0);
+            let hold = || {
+                asked.set(asked.get() + 1);
+                (asked.get() > 2).then(|| "hourly budget used up".to_string())
+            };
+            let read = gh.roadmap_issues(&wanted, 50, &hold).unwrap();
+            assert_eq!(read.stopped.as_deref(), Some("hourly budget used up"));
+            assert!(read.states.contains_key(&4555));
+            let pages = calls(&dir).iter().filter(|c| c.contains("graphql")).count();
+            assert_eq!(pages, 2);
+            std::fs::remove_dir_all(dir).unwrap();
         }
 
         #[test]

@@ -212,15 +212,15 @@ impl Roadmap {
             .filter(|n| states.get(n).is_some_and(|i| !i.open))
             .count();
         let percent = (done * 100).checked_div(core.len()).unwrap_or(0) as u32;
-        let mut open_p1: Vec<u64> = area
+        let mut named = HashSet::new();
+        let open_p1: Vec<u64> = area
             .milestones
             .iter()
             .flat_map(|m| m.issues.iter())
             .filter_map(|n| states.get(n))
-            .filter(|i| i.open && i.has_label("P1"))
+            .filter(|i| i.open && i.has_label("P1") && named.insert(i.number))
             .map(|i| i.number)
             .collect();
-        open_p1.dedup();
         let unknown = core.iter().filter(|n| !states.contains_key(n)).count();
         Progress {
             core: core.len(),
@@ -340,6 +340,10 @@ issues = [1, 2, 3]
 id = "a2"
 issues = [4, 5, 6, 7]
 
+[[area.milestone]]
+id = "a3"
+issues = [8, 6]
+
 [[area.parked]]
 issues = [3]
 reason = "later"
@@ -401,10 +405,12 @@ reason = "dup"
             info(5, false, &[]),
             info(6, true, &["P1"]),
             info(7, true, &[]),
+            info(8, false, &[]),
         ]);
         let p = doc.progress(a, &s);
         assert!(p.every_listed);
-        assert_eq!((p.done, p.core, p.percent), (2, 5, 40));
+        assert_eq!((p.done, p.core, p.percent), (3, 6, 50));
+        // 6 is listed in two milestones and named once.
         assert_eq!(p.open_p1, [6]);
         assert!(!p.target_met(a));
         assert!(!p.no_open_p1());
