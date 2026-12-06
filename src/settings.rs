@@ -30,6 +30,21 @@ pub struct Settings {
     /// Repositories whose board labels were checked, by lower-case name; the label
     /// question is not asked again for them.
     pub label_setup: BTreeMap<String, LabelSetup>,
+    /// Where the roadmap of a repository is read from, by lower-case name.
+    pub roadmap: BTreeMap<String, RoadmapSource>,
+}
+
+/// A roadmap file: a path in a repository, or a local file.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RoadmapSource {
+    /// A path in the repository, or a local file (`/…`, `./…`, `~/…`).
+    pub path: String,
+    /// `owner/name` that holds the file and the issues; empty is the open one.
+    pub repo: String,
+    /// Branch or tag; empty is the default branch.
+    #[serde(rename = "ref")]
+    pub git_ref: String,
 }
 
 /// How the label question for a repository was settled.
@@ -55,6 +70,7 @@ impl Default for Settings {
             reserve_percent: 20,
             auto_label: false,
             label_setup: BTreeMap::new(),
+            roadmap: BTreeMap::new(),
         }
     }
 }
@@ -132,6 +148,14 @@ mod tests {
             live_refresh: 0,
             spacing_ms: 500,
             label_setup: [("octo/demo".to_string(), LabelSetup::Declined)].into(),
+            roadmap: [(
+                "octo/demo".to_string(),
+                RoadmapSource {
+                    path: "docs/roadmap.toml".into(),
+                    ..Default::default()
+                },
+            )]
+            .into(),
             ..Default::default()
         };
         wanted.save(&path).unwrap();

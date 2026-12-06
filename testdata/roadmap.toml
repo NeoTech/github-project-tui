@@ -1,0 +1,96 @@
+# Trimmed copy of a public roadmap.toml (NeoTech/Camcraft docs/roadmap/roadmap.toml), used as a test fixture.
+[roadmap]
+version = 1
+updated = "2026-12-06"
+rule = "Core issues of an area are the issues listed in its milestones (not parked, not in close) that carry label P1, P2, P3 or P4 when the board runs; if an area has fewer than 10 such issues, every issue listed in its milestones is a core issue. An issue counts as done when it is closed on GitHub (completed or not planned). Area percent = done core issues / all core issues x 100, rounded down. An area is 80% functional when (1) area percent >= its target_percent, (2) no open issue with label P1 is listed in its milestones, and (3) a person has checked its exit_criteria and at most two of them fail; the check is recorded, one line per criterion with pass or fail, in the roadmap PR that moves the area to status later and the next area by order to status active. The board computes (1) and (2); (3) is the only manual step. A new core issue filed into an active area lowers the percent; that is intended."
+open_areas = 1
+
+# ---------------------------------------------------------------- 1
+[[area]]
+id = "pathkernel-2d"
+name = "Path kernel and 2D milling"
+order = 1
+status = "active"
+target_percent = 80
+labels = ["area:2d", "pathkernel.v2"]
+summary = "Correct, gouge-free toolpaths for the everyday 2D/2.5D jobs (Pocket, Contour, Face, Drill, Slot, Chamfer, Bore, Thread) and the path kernel foundation that every later area waits on: land the in-review kernel and entry fixes, close the open 2D safety defects, unblock the refusals users hit, then move the 2D operations onto the kernel."
+why_here = "A machinist buys a CAM program for 2D pockets, contours and holes first; a gouge or wrong plunge here hurts the most users.\nThe path kernel (4023, 4878-4881) blocks the 3D, lathe, multi-axis and sheet waves, so it must land before any of those areas."
+exit_criteria = [
+  "A 2D pocket with two islands and a helix entry generates, simulates with zero gouge findings and posts for Haas, Fanuc and LinuxCNC without a manual edit.",
+  "A 2D contour with tabs and a stated start point generates, and the tabs stand at the stated height above Bottom Z.",
+  "Drilling top-face holes on a model whose top is below the stock top posts the correct R plane and depth.",
+  "Every pocket entry that has no room for a ramp or helix is refused or pre-drilled; no axial plunge into solid posts with only a note.",
+  "The fig8 and lobe pockets with Inside, Outside and Auto start generate a complete path on the kernel with no crossing warnings.",
+  "The path kernel side branch is merged to main behind the planner setting and the post-merge gate stays under its time limit.",
+  "Each 2D operation (Offset, Face, Contour, Circular, Bore, Thread, Trace, Engrave, Chamfer, Drill) can be planned on the kernel behind the setting and matches its legacy golden or has a recorded difference."
+]
+
+[[area.milestone]]
+id = "pathkernel-2d-m1"
+name = "In review: land kernel and 2D fixes"
+goal = "Merge the fixes that already wait on side branches, safety first; their merge is cheap."
+issues = [4555, 4615, 4636, 4556, 4557, 4629, 4648, 4652, 4800, 4619, 4679, 4745]
+
+[[area.milestone]]
+id = "pathkernel-2d-m2"
+name = "2D safety defects"
+goal = "No open 2D defect can post a gouge, a plunge into solid or a wrong depth."
+issues = [5640, 5730, 5784, 5821]
+
+[[area.parked]]
+issues = [5, 47, 220, 1587, 2849, 3932, 3373, 3375, 3198, 4284]
+reason = "later"
+
+[[area.parked]]
+issues = [1590, 1763, 5799]
+reason = "needs-research"
+
+# ---------------------------------------------------------------- 2
+[[area]]
+id = "post-core"
+name = "Safe G-code for the common controls"
+order = 2
+status = "next"
+target_percent = 80
+labels = ["area:post"]
+summary = "The posts that ship today (Haas, Fanuc, Mazak, Doosan, Heidenhain, Siemens, LinuxCNC/Tormach mill, Mach3/4) write correct, guarded G-code; the posted program is read back and checked against the toolpath; machine limits (tool numbers, slide stroke, feed) are enforced."
+why_here = "Correct toolpaths are worthless if the post writes a wrong cycle, a tool change without a retract or a move past the slide.\nThe read-back check (5761-5765) is the last line of defence for every later area, so it comes right after the 2D core."
+exit_criteria = [
+  "Every NC file saved from the app passes the post read-back check, or the save is refused with the failing line number.",
+  "A tool number above the machine's limit, a move past a stated slide stroke and a feed above the machine rating are refused at post time for every shipped machine file.",
+  "No shipped post changes tool without a Z retract (G49/G28 or equivalent) before the tool change.",
+  "Haas, Fanuc, Mazak and Doosan rigid tapping and canned cycles after a probe post in the order the maker manual states.",
+  "Heidenhain posts inch documents and writes no F0 or Q200=0.",
+  "Opening a saved project and posting again gives byte-identical output.",
+  "A fresh operation does not write M8 unless the user picked coolant."
+]
+
+[[area.milestone]]
+id = "post-core-m1"
+name = "In review: post guards and Haas fixes"
+goal = "Merge the post and machine-limit fixes that wait on side branches."
+issues = [5767, 5774, 5800, 5614]
+
+[[area.milestone]]
+id = "post-core-m2"
+name = "Post safety and read-back"
+goal = "Posted programs are checked against the toolpath and no shipped post writes an unsafe word."
+issues = [5594, 5763, 5764]
+
+[[area.parked]]
+issues = [2070, 2071, 2072, 2073, 3372]
+reason = "later"
+
+[[area.parked]]
+issues = [485]
+reason = "needs-research"
+
+[[close]]
+issue = 3528
+duplicate_of = 5370
+reason = "The asked tracking issues exist: #5370 (Slot) and #5371 (Chamfer)."
+
+[[close]]
+issue = 4670
+duplicate_of = 2733
+reason = "Bundle of #1592 and #2733 with one wording fix; both stay open in workflow-ui m3."

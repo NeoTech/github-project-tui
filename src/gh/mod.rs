@@ -10,6 +10,7 @@ pub mod linked;
 mod locate;
 pub mod models;
 pub mod pages;
+pub mod roadmap;
 pub mod runnerlabels;
 pub mod runners;
 pub mod throttle;

@@ -357,6 +357,7 @@ fn local(app: &App) -> Lines {
             out
         }
         Section::Runners => super::runners::detail(app, None),
+        Section::Roadmap => super::roadmap::detail(app),
         _ => Vec::new(),
     }
 }
@@ -465,6 +466,7 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
         Some(Key::Log(_, true)) => " Failed steps log ".into(),
         Some(Key::Log(_, false)) => " Full log ".into(),
         _ if app.section == Section::Runners => " Runner ".into(),
+        None if app.section == Section::Roadmap => " Area ".into(),
         _ => " Read ".into(),
     };
     let loading = app

@@ -7,6 +7,7 @@ pub mod input;
 mod labelsetup;
 mod paging;
 mod preferences;
+pub mod roadmap;
 mod runnerlabels;
 mod runners;
 mod statistics;
@@ -46,10 +47,11 @@ pub enum Section {
     Files,
     Labels,
     Runners,
+    Roadmap,
 }
 
 impl Section {
-    pub const ALL: [Section; 7] = [
+    pub const ALL: [Section; 8] = [
         Section::Issues,
         Section::Pulls,
         Section::Runs,
@@ -57,6 +59,7 @@ impl Section {
         Section::Files,
         Section::Labels,
         Section::Runners,
+        Section::Roadmap,
     ];
 
     pub fn title(self) -> &'static str {
@@ -68,6 +71,7 @@ impl Section {
             Section::Files => "Files",
             Section::Labels => "Labels",
             Section::Runners => "Runners",
+            Section::Roadmap => "Roadmap",
         }
     }
 
@@ -118,6 +122,8 @@ pub enum Key {
     },
     /// The job a busy runner is working on.
     RunnerJob(u64),
+    /// An issue listed in the roadmap, of the roadmap's repository.
+    RoadmapIssue(u64),
 }
 
 pub enum Data {
@@ -162,7 +168,7 @@ pub struct App {
     pub repo: RepoInfo,
     pub section: Section,
     pub focus: Focus,
-    pub panes: [Pane; 7],
+    pub panes: [Pane; 8],
 
     pub issues: Vec<Issue>,
     pub pulls: Vec<PullRequest>,
@@ -170,6 +176,7 @@ pub struct App {
     pub workflows: Vec<Workflow>,
     pub labels: Vec<Label>,
     pub runners: Vec<Runner>,
+    pub roadmap: roadmap::RoadmapView,
 
     pub issue_state: usize,
     pub pull_state: usize,
@@ -247,6 +254,7 @@ impl App {
             workflows: Vec::new(),
             labels: Vec::new(),
             runners: Vec::new(),
+            roadmap: Default::default(),
             issue_state: 0,
             pull_state: 0,
             runner_state: 0,
@@ -438,6 +446,10 @@ impl App {
                     a.rebuild_files();
                 })
             }
+            Section::Roadmap => {
+                let job = self.roadmap_job();
+                fetch!(job, |a: &mut App, v| a.set_roadmap(v))
+            }
         }
     }
 
@@ -512,6 +524,7 @@ impl App {
             }
             Section::Files => self.file_rows[i].path.clone(),
             Section::Runners => runners::row_text(&self.runners[i]),
+            Section::Roadmap => self.roadmap_row_text(i),
         }
     }
 
@@ -524,6 +537,7 @@ impl App {
             Section::Labels => self.labels.len(),
             Section::Files => self.file_rows.len(),
             Section::Runners => self.runners.len(),
+            Section::Roadmap => self.roadmap.rows.len(),
         }
     }
 
@@ -559,6 +573,7 @@ impl App {
             Section::Labels => self.labels[i].name.clone(),
             Section::Files => self.file_rows[i].path.clone(),
             Section::Runners => self.runners[i].id.to_string(),
+            Section::Roadmap => self.roadmap_id(i),
         }
     }
 
@@ -645,6 +660,10 @@ impl App {
                 .runner()
                 .filter(|r| r.working())
                 .map(|r| Key::RunnerJob(r.id)),
+            Section::Roadmap => match self.roadmap_row() {
+                Some(roadmap::Row::Issue(_, _, n)) => Some(Key::RoadmapIssue(n)),
+                _ => None,
+            },
         }
     }
 
@@ -667,6 +686,7 @@ impl App {
         let wanted = key.clone();
         let default_branch = self.repo.default_branch.clone();
         let reserve = self.settings.reserve_percent;
+        let roadmap_repo = self.roadmap.repo.clone();
         self.rendered = None;
         self.spawn(
             move |gh| {
@@ -678,6 +698,9 @@ impl App {
                     Key::Log(id, failed) => Data::Text(gh.run_log(*id, *failed)?),
                     Key::Workflow(path) => Data::Text(gh.file(path, &default_branch)?.text),
                     Key::Blob { sha, .. } => Data::Text(gh.blob_text(sha)?),
+                    Key::RoadmapIssue(n) => {
+                        Data::Issue(Box::new(gh.for_repo(&roadmap_repo)?.issue(*n)?))
+                    }
                     Key::RunnerJob(id) => {
                         // Nothing else may have read the quota yet, and the search can
                         // take many calls. GitHub does not count this question.

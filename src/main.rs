@@ -4,6 +4,7 @@ mod app;
 mod gh;
 mod modal;
 mod render;
+mod roadmap;
 mod settings;
 mod stats;
 mod ui;

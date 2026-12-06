@@ -133,7 +133,7 @@ impl App {
             Some(p) => format!("saved to {}", p.display()),
             None => "not saved: no settings folder".into(),
         };
-        let fields = vec![
+        let mut fields = vec![
             field(
                 "Live statistics refresh",
                 LIVE,
@@ -172,9 +172,12 @@ impl App {
                 s.reserve_percent,
                 &describe(self.quota.as_ref()),
             ),
+        ];
+        fields.extend(self.roadmap_fields());
+        fields.push(
             Field::toggle("Label pull requests from their issues", s.auto_label)
                 .hint("on refresh, writes to GitHub: adds a missing priority"),
-        ];
+        );
         let form = Form::new(
             format!("Settings · {place}"),
             "Save",
@@ -182,6 +185,13 @@ impl App {
             |app, v, id| {
                 let n = |choices, i: usize| value_of(choices, &v[i]);
                 let old = app.settings.clone();
+                let roadmap = match app.read_roadmap_fields(&v[8..11]) {
+                    Ok(r) => r,
+                    Err(e) => {
+                        app.form_error(id, &e);
+                        return;
+                    }
+                };
                 let settings = Settings {
                     live_refresh: n(LIVE, 0).unwrap_or(old.live_refresh),
                     run_refresh: n(RUNS, 1).unwrap_or(old.run_refresh),
@@ -191,9 +201,11 @@ impl App {
                     spacing_ms: n(SPACING, 5).unwrap_or(old.spacing_ms),
                     hourly_calls: n(HOURLY, 6).map_or(old.hourly_calls, |x| x as usize),
                     reserve_percent: n(RESERVE, 7).unwrap_or(old.reserve_percent),
-                    auto_label: v[8] == "true",
+                    auto_label: v[11] == "true",
                     label_setup: old.label_setup.clone(),
+                    roadmap,
                 };
+                let roadmap_moved = settings.roadmap != old.roadmap;
                 if settings.auto_label && !old.auto_label {
                     // Turning it on again is a way to retry what failed.
                     app.label_failures.clear();
@@ -202,6 +214,9 @@ impl App {
                 app.apply_settings(settings.sanitized());
                 app.say(Tone::Good, "Settings applied");
                 app.save_settings();
+                if roadmap_moved {
+                    app.roadmap_moved();
+                }
             },
         );
         let id = self.open(ModalKind::Form(form));

@@ -2,6 +2,7 @@
 
 mod detail;
 mod dialogs;
+mod roadmap;
 mod runners;
 mod stats;
 mod theme;
@@ -199,6 +200,15 @@ fn list_title(app: &App) -> String {
                 title.push_str(&format!(" +{hidden} hidden"));
             }
         }
+        Section::Roadmap => {
+            if let Some(doc) = &app.roadmap.doc {
+                title.push_str(&format!(" · {} areas", doc.areas.len()));
+                let updated = doc.updated();
+                if !updated.is_empty() {
+                    title.push_str(&format!(" · updated {}", clean(&updated)));
+                }
+            }
+        }
         Section::Runs => {
             if let Some((_, name)) = &app.run_filter {
                 title.push_str(&format!(" · {}", clean(name)));
@@ -221,7 +231,11 @@ fn list_title(app: &App) -> String {
 /// Says under a paged list whether there is more of it.
 fn list_footer(app: &App) -> Option<&'static str> {
     let pane = app.pane();
-    if matches!(app.section, Section::Files | Section::Labels) || !pane.loaded {
+    let unpaged = matches!(
+        app.section,
+        Section::Files | Section::Labels | Section::Roadmap
+    );
+    if unpaged || !pane.loaded {
         None
     } else if pane.paging.loading {
         Some(" Loading the next 100… ")
@@ -339,6 +353,7 @@ fn row(app: &App, i: usize) -> Line<'static> {
                 .insert(0, Span::styled(mark, Style::default().fg(Color::Magenta)));
             line
         }
+        Section::Roadmap => roadmap::row(app, i),
     }
 }
 
@@ -368,6 +383,7 @@ fn draw_list(f: &mut Frame, app: &mut App, area: Rect) {
                 Color::DarkGray,
             ),
             None if app.section == Section::Runners => (runners::empty_text(app), Color::DarkGray),
+            None if app.section == Section::Roadmap => (roadmap::empty_text(app), Color::DarkGray),
             None => (
                 "Nothing here. Press a for actions.".to_string(),
                 Color::DarkGray,
@@ -488,3 +504,16 @@ fn draw_hints(f: &mut Frame, app: &App, area: Rect) {
     let all = fixed.iter().map(|&(k, l)| (k.to_string(), l)).chain(extra);
     f.render_widget(Paragraph::new(hint_bar(all, area.width)), area);
 }
+
+/// The text of a roadmap row, for tests.
+#[cfg(test)]
+pub fn roadmap_row_text(app: &App, i: usize) -> String {
+    roadmap::row(app, i)
+        .spans
+        .iter()
+        .map(|s| s.content.as_ref())
+        .collect()
+}
+
+#[cfg(test)]
+pub use roadmap::empty_text as roadmap_empty_text;

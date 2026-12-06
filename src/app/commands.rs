@@ -234,6 +234,11 @@ impl App {
                 self.runner_commands(&mut list);
                 self.token_commands(&mut list);
             }
+            Section::Roadmap => {
+                if let Some(super::roadmap::Row::Issue(..)) = self.roadmap_row() {
+                    list.push(('o', "Open in browser", Browser));
+                }
+            }
         }
         list.extend([
             ('S', "Statistics window", Statistics),
@@ -589,7 +594,7 @@ impl App {
                 }
                 self.edit_file(&path);
             }
-            Section::Runs | Section::Runners => {}
+            Section::Runs | Section::Runners | Section::Roadmap => {}
         }
     }
 
@@ -858,7 +863,7 @@ impl App {
                     self.stage_delete(&path);
                 }
             }
-            Section::Runs | Section::Workflows | Section::Runners => {}
+            Section::Runs | Section::Workflows | Section::Runners | Section::Roadmap => {}
         }
     }
 
@@ -1120,6 +1125,7 @@ impl App {
             Section::Pulls => self.pull().map(|p| ("pr", p.number)),
             Section::Runs => self.run().map(|r| ("run", r.database_id)),
             Section::Workflows => self.workflow().map(|w| ("workflow", w.id)),
+            Section::Roadmap => return self.browse_roadmap(),
             _ => None,
         };
         let Some((kind, id)) = target else { return };
@@ -1140,6 +1146,10 @@ impl App {
 
     /// Enter on a list row.
     pub fn activate(&mut self) {
+        if self.section == Section::Roadmap && self.focus != Focus::Detail && self.toggle_area(None)
+        {
+            return;
+        }
         if self.section == Section::Files
             && let Some(row) = self.file_row().cloned()
         {
