@@ -505,8 +505,8 @@ fn draw_hints(f: &mut Frame, app: &App, area: Rect) {
     f.render_widget(Paragraph::new(hint_bar(all, area.width)), area);
 }
 
-/// The text of a roadmap row, for tests.
-#[cfg(test)]
+/// The text of a roadmap row, for the tests with a fake `gh` (Unix only).
+#[cfg(all(test, unix))]
 pub fn roadmap_row_text(app: &App, i: usize) -> String {
     roadmap::row(app, i)
         .spans
@@ -515,5 +515,5 @@ pub fn roadmap_row_text(app: &App, i: usize) -> String {
         .collect()
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub use roadmap::empty_text as roadmap_empty_text;
