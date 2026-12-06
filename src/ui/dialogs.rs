@@ -477,7 +477,7 @@ Tab / Shift+Tab    switch pane (navigation, list, reading)
 ←→ or h l          pane left or right; open and close folders
 ↑↓ or j k          move, or scroll the reading pane
 PgUp PgDn g G      page, top, bottom
-1 … 7              jump to a section
+1 … 8              jump to a section
 Enter              read the selection, or open its actions
 Space or a         action menu for the selection
 /                  filter the list      Esc  back / clear
@@ -504,6 +504,18 @@ Marked runners: + add labels   - remove labels   C remove all custom labels
 T copy the labels of the runner under the cursor: add, or replace
 Bulk changes and removals list what changes and wait for y (scroll to the end first)
 Only marked runners the list shows are changed; hidden marks are left out
+# Roadmap (read-only)
+, sets its file for this repository: a path in the repository or a
+  local file (/… ./… ~/…); also another repository and a branch or tag
+Areas in order: ★ active  → next  · later, with percent and bar
+✓ the percent reached the target and no P1 is open; the exit
+  criteria are a checklist for a person
+Percent: closed core issues / core issues, rounded down. Core issues:
+  milestone issues with P1-P4, or all of them if fewer than 10 have
+  one; parked and [[close]] issues never count
+← → or Enter close/open an area   Enter on an issue reads it   o browser
+← next: first open issue of the first unfinished milestone
+r reads the file and issue states again (waits like auto refresh)
 # Files
 Enter open folder   e edit   n new   D delete   b branch
 Edits are staged. C commits them to a new branch and opens a PR;

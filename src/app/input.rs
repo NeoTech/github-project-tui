@@ -170,7 +170,7 @@ impl App {
             }
             KeyCode::Esc => self.back(),
             KeyCode::Char(' ') | KeyCode::Char('a') => self.open_menu(),
-            KeyCode::Char(c @ '1'..='7') => {
+            KeyCode::Char(c @ '1'..='8') => {
                 self.show_section(Section::ALL[c as usize - '1' as usize]);
                 self.focus = Focus::List;
             }
@@ -223,6 +223,9 @@ impl App {
         match self.focus {
             Focus::Detail => self.focus = Focus::List,
             Focus::List => {
+                if self.section == Section::Roadmap && self.toggle_area(Some(false)) {
+                    return;
+                }
                 if self.section == Section::Files
                     && let Some(row) = self.file_row().cloned()
                     && row.is_dir
@@ -241,6 +244,9 @@ impl App {
         match self.focus {
             Focus::Nav => self.focus = Focus::List,
             Focus::List => {
+                if self.section == Section::Roadmap && self.toggle_area(Some(true)) {
+                    return;
+                }
                 if self.section == Section::Files
                     && let Some(row) = self.file_row().cloned()
                     && row.is_dir

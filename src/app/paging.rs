@@ -155,7 +155,9 @@ impl App {
                     }
                     Section::Workflows => Fetched::Workflows(gh.workflows_page(after)?),
                     Section::Runners => Fetched::Runners(gh.runners_page(after)?),
-                    Section::Files | Section::Labels => anyhow::bail!("this list has no pages"),
+                    Section::Files | Section::Labels | Section::Roadmap => {
+                        anyhow::bail!("this list has no pages")
+                    }
                 })
             },
             move |app, result| {

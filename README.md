@@ -70,7 +70,7 @@ shows help. Narrow terminals show two panes.
 | --- | --- |
 | `Tab`, `←` `→`, `h` `l` | change pane |
 | `↑` `↓`, `j` `k`, `PgUp`, `PgDn`, `g`, `G` | move or scroll |
-| `1`–`7` | Issues, Pull Requests, Action Runs, Workflows, Files, Labels, Runners |
+| `1`–`8` | Issues, Pull Requests, Action Runs, Workflows, Files, Labels, Runners, Roadmap |
 | `/` | filter the list |
 | `S` | open the statistics window |
 | `r` / `R` / `q` | refresh / switch repository / quit |
@@ -86,6 +86,7 @@ shows help. Narrow terminals show two panes.
 | Files | browse any branch `b`, edit `e`, new `n`, delete `D`, commit and open a PR `C` |
 | Labels | create `n`, edit `e`, delete `D` |
 | Runners | self-hosted runners: online or offline, busy or idle, OS and labels; state filter `f`; a busy runner shows its job, `v` goes to its run; registration token `n`, removal token `N`; labels `L`; mark `m`, then add `+`, remove `-`, remove all custom `C`, copy labels of the runner under the cursor `T`, unmark all `U` |
+| Roadmap | read-only: the areas of a `roadmap.toml` with percent and bar, their milestones and issues, the "80 percent" check; `←` `→` or `Enter` close and open an area, `Enter` on an issue reads it, `o` opens it in the browser |
 
 The reading pane of a run shows the runner (and runner group) of each job, or the
 labels a job waits for while no runner has taken it.
@@ -153,6 +154,83 @@ of a list loads the next 100 (`M` does the same), until GitHub has no more. `r` 
 the loaded pages again; changing the state filter or repository starts over. The `/`
 filter searches what has been loaded.
 
+### Roadmap
+
+The Roadmap section shows a roadmap file of the project: its areas in `order`, each
+with its status (`★` active, `→` next, `·` later), its percent and a bar. The active
+areas start open. Under an area are its milestones and their issues in file order,
+each with its state (`●` open, `✕` closed, `?` not read), title, priority label and
+the state of a pull request that closes it. The first open issue of the first
+unfinished milestone of an active area is marked `← next`; parked issues and issues
+in `[[close]]` are skipped. The reading pane shows the selected area: summary, why it
+is here, the 80 percent check, the exit criteria, the milestones, parked issues and
+the rule text. On an issue row it shows the issue. The board never writes the file
+or any label.
+
+Set the file with `,` (settings), for the repository that is open:
+
+| Setting | Meaning |
+| --- | --- |
+| Roadmap file | a path in the repository, such as `docs/roadmap/roadmap.toml`; or a local file, written as `/…`, `./…`, `../…` or `~/…`. Empty: no roadmap (the page says how to set one) |
+| Roadmap repository | `owner/name` that holds the file and the issues it lists; empty: the open repository |
+| Roadmap branch or tag | where the file is read; empty: the default branch |
+
+The file is read with `gh api repos/{owner}/{repo}/contents/{path}`. The issue
+states come from one paged list of the repository's issues (100 per call, newest
+first), which stops once every listed issue is found or older issues follow; at most
+10 000 issues are read. Like automatic refreshing, it waits while the hourly budget,
+the quota reserve or a rate limit holds; the file is still shown, with the reason.
+The budget is checked again before each page, and a list stopped early keeps what it
+read. A rate limit starts the usual 5-minute wait, during which `r` sends nothing.
+`r` reads both again. A bad file shows the line of the error, a file of a newer
+version is refused, and a missing file says so.
+
+**The percent rule.** Core issues of an area are the issues in its milestones,
+not parked and not in `[[close]]`, that carry a `P1`, `P2`, `P3` or `P4` label now. If
+fewer than 10 do, every issue in its milestones (still without parked and `close`
+ones) is core. An issue is done when it is closed on GitHub, completed or not planned;
+a number that is not an issue of the repository counts as not done. Percent = done
+core issues / all core issues × 100, rounded down. An area is **80 percent met** when
+(1) its percent is at least its `target_percent`, (2) no open `P1` issue is listed in
+its milestones, and (3) a person has checked its exit criteria. The board shows (1)
+and (2) as met or not met, and (3) as a checklist for a person.
+
+**The file format, version 1** (TOML; unknown keys are ignored):
+
+```toml
+[roadmap]
+version = 1                  # a higher version is refused
+updated = "2026-12-06"
+rule = "The rule, as text"
+open_areas = 1
+
+[[area]]
+id = "core"
+name = "The core jobs"
+order = 1                    # the list follows this
+status = "active"            # active, next or later
+target_percent = 80
+labels = ["area:core"]
+summary = "What the area delivers."
+why_here = "Why it comes in this place."
+exit_criteria = ["A check a person makes.", "Another one."]
+
+[[area.milestone]]
+id = "core-m1"
+name = "First milestone"
+goal = "What it reaches."
+issues = [12, 7, 31]         # issue numbers, in work order
+
+[[area.parked]]
+issues = [40, 41]
+reason = "later"
+
+[[close]]
+issue = 9
+duplicate_of = 7             # 0 when it is not a duplicate
+reason = "Why it is closed."
+```
+
 ## Statistics
 
 `S` opens a full-screen window with eight pages: **Overview** (live and headline
@@ -205,6 +283,7 @@ GitHub does not allow pull requests to be deleted; `D` closes one and removes it
 | Gap between `gh` calls | 100 ms |
 | Hourly call budget for automatic refresh | 1000 |
 | Share of GitHub quota to keep in reserve | 20 % |
+| Roadmap file, repository, branch or tag | none (per repository) |
 | Label pull requests from their issues | off |
 
 When the budget or the reserve is reached, or GitHub reports a rate limit, automatic
@@ -279,7 +358,7 @@ Native subcommands (`gh issue`, `gh pr`, `gh label`, `gh run`, `gh workflow`) ar
 where they fit. `gh api` is used for editing titles, bodies, assignees and labels (some `gh` releases
 fail on `edit` because of GitHub's retired classic projects, and `gh label` does not
 escape names such as `kind/bug`), for browsing files and committing without a
-local clone, and for runners and runner tokens (`POST actions/runners/registration-token`
+local clone, for reading a roadmap file (`contents/{path}`, read only), and for runners and runner tokens (`POST actions/runners/registration-token`
 and `remove-token`, only after you confirm).
 
 Set `ISSUES_BOARD_GH` to use a different `gh` executable.
