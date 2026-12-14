@@ -29,9 +29,8 @@ fn target() -> Option<&'static str> {
     if !arm && !cfg!(target_arch = "x86_64") {
         return None;
     }
-    if cfg!(target_os = "macos") {
-        Some("universal-apple-darwin")
-    } else if cfg!(windows) {
+    // macOS has no release builds (it is built from source).
+    if cfg!(windows) {
         (!arm).then_some("x86_64-pc-windows-msvc")
     } else if cfg!(target_os = "linux") {
         Some(match (arm, cfg!(target_env = "musl")) {

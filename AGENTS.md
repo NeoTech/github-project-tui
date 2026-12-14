@@ -14,7 +14,7 @@ Use the `gh-issues` skill (`.claude/skills/gh-issues/`) for all work on issues.
 | `src/gh/` | every call to `gh`: no shell, explicit arguments, bodies on stdin |
 | `src/ui/` | drawing only |
 | `src/modal.rs`, `src/settings.rs`, `src/stats.rs` | dialogs, preferences, statistics |
-| `.github/workflows/` | `ci.yml` (Linux, macOS, Windows) and `release.yml` (on `v*` tags) |
+| `.github/workflows/` | `ci.yml` (Linux, Windows) and `release.yml` (on `v*` tags) |
 
 Checks, all of which pass before every commit:
 
@@ -92,7 +92,7 @@ Give each builder its issue number, its brief, its branch and these rules.
 - Meet every "Done means" condition, with tests.
 - Pass the checks, try the change in the real program (`tmux`), then commit,
   push and open the PR with `Closes #N`.
-- Wait for CI on all three systems. Do not merge or tag.
+- Wait for CI on both systems. Do not merge or tag.
 - Report decisions, what was verified and what was not.
 
 ### 4. Review
@@ -133,7 +133,7 @@ regression from this run.
    (`cargo build` updates `Cargo.lock`).
 3. Commit those two files as `Release X.Y.Z: <summary>`, push, wait for CI.
 4. Tag `vX.Y.Z`, push the tag, watch the release workflow.
-5. Verify the release: six archives and `SHA256SUMS`; download one, check its
+5. Verify the release: five archives and `SHA256SUMS`; download one, check its
    sum and run `--version`.
 6. Confirm the issue is closed. Only then merge the next PR; its branch must
    first take in the new `main` and pass again.

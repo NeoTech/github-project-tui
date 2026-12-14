@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs the latest issues-board release for the current user on Linux or macOS.
+# Installs the latest issues-board release for the current user on Linux.
 #
 # Settings, all optional:
 #   ISSUES_BOARD_VERSION      a release tag such as v0.1.0 (default: latest)
@@ -23,7 +23,7 @@ target() {
     os=$(uname -s)
     arch=$(uname -m)
     case "$os" in
-        Darwin) say universal-apple-darwin ;;
+        Darwin) fail "there is no macOS release: build it with a recent stable Rust, cargo install --git https://github.com/NeoTech/github-project-tui" ;;
         Linux)
             case "$arch" in
                 x86_64 | amd64) arch=x86_64 ;;

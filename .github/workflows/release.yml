@@ -135,41 +135,9 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
 
-  macos:
-    name: universal-apple-darwin
-    needs: verify
-    runs-on: macos-latest
-    env:
-      VERSION: ${{ needs.verify.outputs.version }}
-      MACOSX_DEPLOYMENT_TARGET: "11.0"
-    steps:
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
-      - run: cargo test --locked
-      - run: cargo build --locked --release --target aarch64-apple-darwin
-      - run: cargo build --locked --release --target x86_64-apple-darwin
-      - name: Combine, check and package
-        shell: bash
-        run: |
-          name="$BIN-$VERSION-universal-apple-darwin"
-          mkdir -p "dist/$name"
-          lipo -create -output "dist/$name/$BIN" \
-            "target/aarch64-apple-darwin/release/$BIN" \
-            "target/x86_64-apple-darwin/release/$BIN"
-          lipo "dist/$name/$BIN" -verify_arch arm64 x86_64
-          "dist/$name/$BIN" --version
-          cp README.md LICENSE "dist/$name/"
-          tar -C dist -czf "dist/$name.tar.gz" "$name"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: release-macos
-          path: dist/*.tar.gz
-          if-no-files-found: error
-
   publish:
     name: Publish release
-    needs: [verify, linux, windows, macos]
+    needs: [verify, linux, windows]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -188,8 +156,8 @@ jobs:
         run: |
           cd dist
           count=$(ls *.tar.gz *.zip | wc -l)
-          if [[ "$count" -ne 6 ]]; then
-            echo "::error::expected 6 archives, found $count"
+          if [[ "$count" -ne 5 ]]; then
+            echo "::error::expected 5 archives, found $count"
             exit 1
           fi
           sha256sum *.tar.gz *.zip > SHA256SUMS

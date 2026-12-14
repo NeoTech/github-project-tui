@@ -3,7 +3,8 @@
 **issues-board** is a terminal board for GitHub issues, pull requests and Actions, written
 in Rust with [ratatui](https://ratatui.rs). It runs the
 [GitHub CLI](https://cli.github.com) in the background, so it uses your existing `gh`
-login and stores no tokens. It is built for Linux, macOS and Windows.
+login and stores no tokens. Releases are built for Linux and Windows; on macOS, build it from
+source (see [Install](#install)).
 
 - Manage issues, pull requests and labels
 - Inspect, cancel, restart and start Actions runs
@@ -17,11 +18,11 @@ login and stores no tokens. It is built for Linux, macOS and Windows.
 - Your own [GitHub CLI](https://cli.github.com), signed in with `gh auth login`.
   issues-board finds it on your `PATH` or in the usual install locations; set
   `ISSUES_BOARD_GH` to its full path if it lives elsewhere.
-- `curl` for installing and updating (included in macOS, Windows 10+ and most Linux systems)
+- `curl` for installing and updating (included in Windows 10+ and most Linux systems)
 
 ## Install
 
-Linux and macOS, into `~/.local/bin` (or `~/bin` / `~/.cargo/bin` if that is what is
+Linux, into `~/.local/bin` (or `~/bin` / `~/.cargo/bin` if that is what is
 on your `PATH`):
 
 ```sh
@@ -37,7 +38,9 @@ irm https://raw.githubusercontent.com/NeoTech/github-project-tui/main/install.ps
 `ISSUES_BOARD_VERSION` picks a release and `ISSUES_BOARD_INSTALL_DIR` another directory.
 The download is checked against the release's `SHA256SUMS`. You can also download an
 archive from the [Releases page](https://github.com/NeoTech/github-project-tui/releases),
-or build from a clone with a recent stable Rust: `cargo install --path .`.
+or build from a clone with a recent stable Rust: `cargo install --path .`. There is no
+macOS release: on a Mac, build it that way (or
+`cargo install --git https://github.com/NeoTech/github-project-tui`).
 
 ## Update
 
@@ -387,14 +390,10 @@ git push origin v0.2.1
 | `aarch64-unknown-linux-gnu` | Linux ARM64 with glibc 2.35 or newer |
 | `aarch64-unknown-linux-musl` | any Linux ARM64, statically linked |
 | `x86_64-pc-windows-msvc` | Windows x86-64 |
-| `universal-apple-darwin` | macOS 11 or newer, Intel and Apple silicon |
 
 Each release includes `SHA256SUMS`. A tag with a suffix (`v0.2.0-rc.1`, with the same
 version in Cargo.toml) is marked as a prerelease. Running the workflow by hand builds
 the archives as workflow artifacts without publishing.
-
-The macOS binary is not signed or notarised. If macOS blocks a downloaded copy, run
-`xattr -d com.apple.quarantine issues-board`.
 
 ## License
 
