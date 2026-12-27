@@ -382,7 +382,11 @@ pub fn spread(values: impl Iterator<Item = i64>) -> Spread {
     let mut v: Vec<i64> = values.map(|x| x.max(0)).collect();
     v.sort_unstable();
     let n = v.len();
-    let median = (n > 0).then(|| (v[(n - 1) / 2] + v[n / 2]) / 2);
+    let median = if n == 0 {
+        None
+    } else {
+        Some((v[(n - 1) / 2] + v[n / 2]) / 2)
+    };
     // Nearest-rank percentile.
     let p90 = (n > 0).then(|| v[(n * 9).div_ceil(10) - 1]);
     Spread {
