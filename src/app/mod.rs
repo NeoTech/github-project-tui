@@ -124,6 +124,7 @@ pub enum Key {
     RunnerJob(u64),
     /// An issue listed in the roadmap, of the roadmap's repository.
     RoadmapIssue(u64),
+    RoadmapPull(u64),
 }
 
 pub enum Data {
@@ -661,7 +662,14 @@ impl App {
                 .filter(|r| r.working())
                 .map(|r| Key::RunnerJob(r.id)),
             Section::Roadmap => match self.roadmap_row() {
-                Some(roadmap::Row::Issue(_, _, n)) => Some(Key::RoadmapIssue(n)),
+                Some(roadmap::Row::Issue(_, _, n)) => {
+                    let info = self.roadmap.states.as_ref().and_then(|s| s.get(&n));
+                    Some(if info.is_some_and(|i| i.is_pull) {
+                        Key::RoadmapPull(n)
+                    } else {
+                        Key::RoadmapIssue(n)
+                    })
+                }
                 _ => None,
             },
         }
@@ -700,6 +708,9 @@ impl App {
                     Key::Blob { sha, .. } => Data::Text(gh.blob_text(sha)?),
                     Key::RoadmapIssue(n) => {
                         Data::Issue(Box::new(gh.for_repo(&roadmap_repo)?.issue(*n)?))
+                    }
+                    Key::RoadmapPull(n) => {
+                        Data::Pull(Box::new(gh.for_repo(&roadmap_repo)?.pull(*n)?))
                     }
                     Key::RunnerJob(id) => {
                         // Nothing else may have read the quota yet, and the search can

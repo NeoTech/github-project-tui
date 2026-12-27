@@ -1,5 +1,5 @@
 //! Reads a roadmap file from a repository, and the issues it lists in one paged
-//! list. Nothing here writes to GitHub.
+//! list; listed pull requests are then read by number. Nothing here writes to GitHub.
 
 use std::collections::HashSet;
 
@@ -20,6 +20,26 @@ nodes { number title state labels(first: 30) { nodes { name } }
 closedByPullRequestsReferences(first: 5, includeClosedPrs: true) { nodes { number state } } }
 } } }";
 
+/// Pull requests asked for in one call.
+const PULLS_AT_ONCE: usize = 50;
+
+/// One field for each number, so that one call reads them all.
+fn pulls_query(numbers: &[u64]) -> String {
+    let fields: String = numbers
+        .iter()
+        .map(|n| {
+            format!(
+                "p{n}: pullRequest(number: {n}) {{ number title state \
+                 labels(first: 30) {{ nodes {{ name }} }} }}\n"
+            )
+        })
+        .collect();
+    format!(
+        "query($owner: String!, $name: String!) {{\n\
+         repository(owner: $owner, name: $name) {{\n{fields}}} }}"
+    )
+}
+
 /// The issues read, and whether every wanted one was looked for.
 #[derive(Debug, Default)]
 pub struct Read {
@@ -34,6 +54,7 @@ fn issue_of(v: &Value) -> IssueInfo {
     let nodes = |field: &str| v[field]["nodes"].as_array().cloned().unwrap_or_default();
     IssueInfo {
         number: v["number"].as_u64().unwrap_or(0),
+        is_pull: false,
         title: v["title"].as_str().unwrap_or_default().to_string(),
         open: v["state"].as_str() == Some("OPEN"),
         labels: nodes("labels")
@@ -101,6 +122,47 @@ impl Gh {
         // Files over 1 MB come back without inline content.
         let sha = v["sha"].as_str().context("GitHub returned no sha")?;
         self.blob_text(sha)
+    }
+
+    /// Adds the listed numbers that are no issues but pull requests. A number that
+    /// is neither fails its call; the numbers of that call then stay unknown.
+    pub fn roadmap_pulls(
+        &self,
+        wanted: &HashSet<u64>,
+        read: &mut Read,
+        hold: &dyn Fn() -> Option<String>,
+    ) -> Result<()> {
+        let mut missing: Vec<u64> = wanted
+            .iter()
+            .copied()
+            .filter(|n| !read.states.contains_key(n))
+            .collect();
+        missing.sort_unstable();
+        let (_, repo) = self.host_and_path();
+        let (owner, name) = repo
+            .split_once('/')
+            .context("repository name has no owner")?;
+        for part in missing.chunks(PULLS_AT_ONCE) {
+            if let Some(why) = hold() {
+                read.stopped = Some(why);
+                return Ok(());
+            }
+            let variables = json!({"owner": owner, "name": name});
+            let reply = match self.graphql(&pulls_query(part), variables) {
+                Ok(reply) => reply,
+                Err(e) if format!("{e:#}").contains("Could not resolve") => continue,
+                Err(e) => return Err(e),
+            };
+            let found = reply["data"]["repository"]
+                .as_object()
+                .context("unexpected GraphQL reply")?;
+            for node in found.values().filter(|v| v["number"].is_u64()) {
+                let mut pull = issue_of(node);
+                pull.is_pull = true;
+                read.states.insert(pull.number, pull);
+            }
+        }
+        Ok(())
     }
 
     /// The listed issues, from one paged list of the repository's issues, newest
@@ -171,6 +233,14 @@ mod tests {
         let i = issue_of(&node);
         assert_eq!((i.number, i.open, i.priority()), (7, false, Some("P1")));
         assert_eq!(i.pulls, [(9, "MERGED".to_string())]);
+    }
+
+    #[test]
+    fn asks_for_each_pull_request_by_its_number() {
+        let q = pulls_query(&[7, 12]);
+        assert!(q.contains("p7: pullRequest(number: 7) { number"), "{q}");
+        assert!(q.contains("p12: pullRequest(number: 12) {"), "{q}");
+        assert_eq!(q.matches('{').count(), q.matches('}').count());
     }
 
     #[test]

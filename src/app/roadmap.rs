@@ -117,7 +117,14 @@ pub fn fetch(
             note = Some(format!("Issue states not read: {why}. r tries again."));
             None
         }
-        None => match issues.roadmap_issues(&wanted, MOST_PAGES, &hold) {
+        None => match issues
+            .roadmap_issues(&wanted, MOST_PAGES, &hold)
+            .and_then(|mut read| {
+                if read.complete && read.stopped.is_none() {
+                    issues.roadmap_pulls(&wanted, &mut read, &hold)?;
+                }
+                Ok(read)
+            }) {
             Ok(read) => {
                 let missing = wanted
                     .iter()
@@ -140,8 +147,8 @@ pub fn fetch(
                         "numbers are"
                     };
                     note = Some(format!(
-                        "{missing} listed {what} not an issue of {} (a pull request, \
-                         moved or deleted); counted as not done.",
+                        "{missing} listed {what} not an issue or pull request of {} (moved \
+                         or deleted); counted as not done.",
                         issues.repo
                     ));
                 }
@@ -481,9 +488,12 @@ dir=$(dirname "$0")
 echo "$*" >> "$dir/calls.log"
 case "$*" in
   *rate_limit*) cat "$dir/quota.json" ;;
-  *graphql*) cat > /dev/null
+  *graphql*) body=$(cat)
     if [ -f "$dir/graphql.err" ]; then cat "$dir/graphql.err" >&2; exit 1; fi
-    cat "$dir/issues.json" ;;
+    case "$body" in
+      *pullRequest\(number*) cat "$dir/pulls.json" ;;
+      *) cat "$dir/issues.json" ;;
+    esac ;;
   *contents/*)
     if [ -f "$dir/contents.json" ]; then cat "$dir/contents.json"
     else echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi ;;
@@ -514,6 +524,7 @@ esac
                 "graphql": {"remaining": 5000, "limit": 5000}}});
             std::fs::write(dir.join("quota.json"), quota.to_string()).unwrap();
             std::fs::write(dir.join("issues.json"), issues().to_string()).unwrap();
+            std::fs::write(dir.join("pulls.json"), pulls(None).to_string()).unwrap();
             dir
         }
 
@@ -527,12 +538,21 @@ esac
             })
         }
 
+        /// The reply for the one number that is no issue: 5764.
+        fn pulls(state: Option<&str>) -> Value {
+            let pull = state.map(|state| {
+                json!({"number": 5764, "title": "A pull request", "state": state,
+                    "labels": {"nodes": []}})
+            });
+            json!({"data": {"repository": {"p5764": pull}}})
+        }
+
         /// One page of issues for the sample, newest first.
         ///
         /// Area 1: the 12 issues of m1 carry P2, and 5640 of m2 is an open P1, so
         /// 13 are core; 10 are closed: 76 %, and 4679 is next.
         /// Area 2: only 5767 has a priority, so all 7 listed issues are core;
-        /// 5764 is missing (a pull request) and counts as not done: 6 of 7, 85 %.
+        /// 5764 is missing (no issue) and counts as not done: 6 of 7, 85 %.
         fn issues() -> Value {
             let m1 = [
                 4555, 4615, 4636, 4556, 4557, 4629, 4648, 4652, 4800, 4619, 4679, 4745,
@@ -639,9 +659,10 @@ esac
                     .contains("1 listed number is not")
             );
 
-            // Reading: the file, the quota, and one page of issues; nothing written.
+            // Reading: the file, the quota, one page of issues, and the number that
+            // is not among them as a pull request; nothing written.
             let log = calls(&dir);
-            assert_eq!(log.len(), 3, "{log:?}");
+            assert_eq!(log.len(), 4, "{log:?}");
             assert!(log[0].starts_with(
                 "api --method GET repos/octo/demo/contents/docs/roadmap/roadmap.toml"
             ));
@@ -667,6 +688,36 @@ esac
             assert_eq!(app.current_key(), Some(crate::app::Key::RoadmapIssue(4679)));
             draw(&mut app);
             std::fs::remove_dir_all(dir).unwrap();
+        }
+
+        #[test]
+        fn a_listed_pull_request_shows_its_state_and_counts() {
+            for (state, done) in [("OPEN", 6), ("MERGED", 7), ("CLOSED", 7)] {
+                let dir = fake(&format!("pull-{state}"), Some(SAMPLE));
+                std::fs::write(dir.join("pulls.json"), pulls(Some(state)).to_string()).unwrap();
+                let mut app = open_page(&dir, "docs/roadmap/roadmap.toml");
+                let doc = app.roadmap.doc.clone().unwrap();
+                let states = app.roadmap.states.clone().unwrap();
+                let p = doc.progress(&doc.areas[1], &states);
+                assert_eq!((p.done, p.core, p.unknown), (done, 7, 0), "{state}");
+                assert_eq!(app.roadmap.note, None);
+                let ids = doc.areas.iter().map(|a| a.id.clone());
+                app.roadmap.expanded.extend(ids);
+                app.rebuild_roadmap();
+                let row = app
+                    .roadmap
+                    .rows
+                    .iter()
+                    .position(|r| matches!(r, Row::Issue(_, _, 5764)))
+                    .unwrap();
+                let text = crate::ui::roadmap_row_text(&app, row);
+                assert!(text.contains("A pull request"), "{text}");
+                assert!(text.contains("pull request"), "{text}");
+                app.panes[Section::Roadmap.index()].selected = row;
+                assert_eq!(app.current_key(), Some(crate::app::Key::RoadmapPull(5764)));
+                draw(&mut app);
+                std::fs::remove_dir_all(dir).unwrap();
+            }
         }
 
         fn error_of(name: &str, file: Option<&str>, path: &str) -> String {
