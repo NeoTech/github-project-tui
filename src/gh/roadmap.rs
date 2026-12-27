@@ -125,7 +125,8 @@ impl Gh {
     }
 
     /// Adds the listed numbers that are no issues but pull requests. A number that
-    /// is neither fails its call; the numbers of that call then stay unknown.
+    /// is neither fails its call, and `gh` then gives an error only: the call is
+    /// made again without the numbers that the error names.
     pub fn roadmap_pulls(
         &self,
         wanted: &HashSet<u64>,
@@ -142,16 +143,31 @@ impl Gh {
         let (owner, name) = repo
             .split_once('/')
             .context("repository name has no owner")?;
-        for part in missing.chunks(PULLS_AT_ONCE) {
+        let mut parts: Vec<Vec<u64>> = missing.chunks(PULLS_AT_ONCE).map(<[u64]>::to_vec).collect();
+        while let Some(part) = parts.pop() {
             if let Some(why) = hold() {
                 read.stopped = Some(why);
                 return Ok(());
             }
             let variables = json!({"owner": owner, "name": name});
-            let reply = match self.graphql(&pulls_query(part), variables) {
+            let reply = match self.graphql(&pulls_query(&part), variables) {
                 Ok(reply) => reply,
-                Err(e) if format!("{e:#}").contains("Could not resolve") => continue,
-                Err(e) => return Err(e),
+                Err(e) => {
+                    let text = format!("{e:#}");
+                    if !text.contains("Could not resolve") {
+                        return Err(e);
+                    }
+                    let named = |n: &u64| text.contains(&format!("\"p{n}\""));
+                    let left: Vec<u64> = part.iter().copied().filter(|n| !named(n)).collect();
+                    // No number named: the repository itself was not found.
+                    if left.len() == part.len() {
+                        return Err(e);
+                    }
+                    if !left.is_empty() {
+                        parts.push(left);
+                    }
+                    continue;
+                }
             };
             let found = reply["data"]["repository"]
                 .as_object()

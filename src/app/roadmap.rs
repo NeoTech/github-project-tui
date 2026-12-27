@@ -119,11 +119,17 @@ pub fn fetch(
         }
         None => match issues
             .roadmap_issues(&wanted, MOST_PAGES, &hold)
-            .and_then(|mut read| {
-                if read.complete && read.stopped.is_none() {
-                    issues.roadmap_pulls(&wanted, &mut read, &hold)?;
+            .map(|mut read| {
+                if read.complete
+                    && read.stopped.is_none()
+                    && let Err(e) = issues.roadmap_pulls(&wanted, &mut read, &hold)
+                {
+                    // The issues that were read stay.
+                    let text = format!("{e:#}");
+                    failure = Some(text.clone());
+                    read.stopped = Some(text);
                 }
-                Ok(read)
+                read
             }) {
             Ok(read) => {
                 let missing = wanted
@@ -491,7 +497,12 @@ case "$*" in
   *graphql*) body=$(cat)
     if [ -f "$dir/graphql.err" ]; then cat "$dir/graphql.err" >&2; exit 1; fi
     case "$body" in
-      *pullRequest\(number*) cat "$dir/pulls.json" ;;
+      *pullRequest\(number*)
+        if [ -f "$dir/pulls.err" ]; then cat "$dir/pulls.err" >&2; exit 1; fi
+        case "$body" in
+          *p99999:*) cat "$dir/missing.json"; echo "gh: Could not resolve to a PullRequest" >&2; exit 1 ;;
+        esac
+        cat "$dir/pulls.json" ;;
       *) cat "$dir/issues.json" ;;
     esac ;;
   *contents/*)
@@ -718,6 +729,41 @@ esac
                 draw(&mut app);
                 std::fs::remove_dir_all(dir).unwrap();
             }
+        }
+
+        #[test]
+        fn a_number_that_is_nothing_does_not_hide_the_pull_requests_beside_it() {
+            let text = SAMPLE.replacen("5764", "5764, 99999", 1);
+            assert_ne!(text, SAMPLE);
+            let dir = fake("mixed", Some(&text));
+            std::fs::write(dir.join("pulls.json"), pulls(Some("MERGED")).to_string()).unwrap();
+            // What GitHub answers; `gh` prints it and ends with 1.
+            let reply = json!({"data": {"repository": {"p5764": {"number": 5764}, "p99999": null}},
+                "errors": [{"type": "NOT_FOUND", "path": ["repository", "p99999"],
+                    "message": "Could not resolve to a PullRequest with the number of 99999."}]});
+            std::fs::write(dir.join("missing.json"), reply.to_string()).unwrap();
+            let app = open_page(&dir, "docs/roadmap/roadmap.toml");
+            let states = app.roadmap.states.clone().unwrap();
+            assert!(states[&5764].is_pull && !states.contains_key(&99999));
+            let note = app.roadmap.note.clone().unwrap();
+            assert!(note.contains("1 listed number is not"), "{note}");
+            // The file, the quota, the issues, and the pull requests twice.
+            assert_eq!(calls(&dir).len(), 5);
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+
+        #[test]
+        fn issues_stay_when_the_pull_requests_cannot_be_read() {
+            let dir = fake("pulls-fail", Some(SAMPLE));
+            std::fs::write(dir.join("pulls.err"), "gh: HTTP 502").unwrap();
+            let app = open_page(&dir, "docs/roadmap/roadmap.toml");
+            assert!(app.roadmap.states.clone().unwrap().contains_key(&5767));
+            let note = app.roadmap.note.clone().unwrap();
+            assert!(
+                note.contains("HTTP 502") && note.contains("in part"),
+                "{note}"
+            );
+            std::fs::remove_dir_all(dir).unwrap();
         }
 
         fn error_of(name: &str, file: Option<&str>, path: &str) -> String {
