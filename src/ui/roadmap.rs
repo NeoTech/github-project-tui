@@ -76,6 +76,9 @@ fn issue_line(doc: &Roadmap, area: &Area, n: u64, states: Option<&States>) -> Li
         };
         spans.push(Span::styled(format!(" [{p}]"), Style::default().fg(color)));
     }
+    if info.is_some_and(|i| i.is_pull) {
+        spans.push(Span::styled("  pull request", dim()));
+    }
     if let Some(text) = info.and_then(pull_text) {
         spans.push(Span::styled(format!("  {text}"), dim()));
     }

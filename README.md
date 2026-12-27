@@ -163,11 +163,12 @@ The Roadmap section shows a roadmap file of the project: its areas in `order`, e
 with its status (`★` active, `→` next, `·` later), its percent and a bar. The active
 areas start open. Under an area are its milestones and their issues in file order,
 each with its state (`●` open, `✕` closed, `?` not read), title, priority label and
-the state of a pull request that closes it. The first open issue of the first
+the state of a pull request that closes it. A milestone may also list pull requests
+by number: they show as `pull request`, and merged or closed counts as done. The first open issue of the first
 unfinished milestone of an active area is marked `← next`; parked issues and issues
 in `[[close]]` are skipped. The reading pane shows the selected area: summary, why it
 is here, the 80 percent check, the exit criteria, the milestones, parked issues and
-the rule text. On an issue row it shows the issue. The board never writes the file
+the rule text. On an issue row it shows the issue, on a pull request row the pull request. The board never writes the file
 or any label.
 
 Set the file with `,` (settings), for the repository that is open:

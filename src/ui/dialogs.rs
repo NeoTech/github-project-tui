@@ -513,7 +513,8 @@ Areas in order: ★ active  → next  · later, with percent and bar
 Percent: closed core issues / core issues, rounded down. Core issues:
   milestone issues with P1-P4, or all of them if fewer than 10 have
   one; parked and [[close]] issues never count
-← → or Enter close/open an area   Enter on an issue reads it   o browser
+← → or Enter close/open an area   Enter on a row reads it   o browser
+A milestone may list pull requests too: merged or closed counts as done
 ← next: first open issue of the first unfinished milestone
 r reads the file and issue states again (waits like auto refresh)
 # Files

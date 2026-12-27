@@ -98,6 +98,8 @@ pub struct Close {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct IssueInfo {
     pub number: u64,
+    /// A pull request that the file lists itself.
+    pub is_pull: bool,
     pub title: String,
     pub open: bool,
     pub labels: Vec<String>,
@@ -297,6 +299,7 @@ pub mod tests {
     pub fn info(number: u64, open: bool, labels: &[&str]) -> IssueInfo {
         IssueInfo {
             number,
+            is_pull: false,
             title: format!("Issue {number}"),
             open,
             labels: labels.iter().map(|s| s.to_string()).collect(),
